@@ -189,6 +189,49 @@ try {
   await click(bob, '[data-tab=ofme]');
   assert.equal((await bob.$$('.photo')).length, 0, 'deleted for Bob too');
 
+  log('Event photos: a photo with no people is suggested, shared on request, seen by Bob');
+  const sky = await ann.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 1200;
+    c.height = 800;
+    const x = c.getContext('2d'),
+      g = x.createLinearGradient(0, 0, 0, 800);
+    g.addColorStop(0, '#f6a96b');
+    g.addColorStop(1, '#3b4b78');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 1200, 800);
+    x.fillStyle = '#1d2233';
+    for (let i = 0; i < 14; i++) x.fillRect(i * 88, 420 - ((i * 53) % 260), 70, 400);
+    return c.toDataURL('image/jpeg', 0.9);
+  });
+  writeFileSync(`${dir}/skyline.jpg`, Buffer.from(sky.split(',')[1], 'base64'));
+  await (await ann.$('#upload')).uploadFile(`${dir}/skyline.jpg`);
+  await until(ann, () => document.querySelector('.share-banner'));
+  assert.match(await text(ann, '.photo-tag'), /Ready to share/);
+  await bob.reload();
+  await until(bob, () => document.querySelector('.tabs'));
+  await click(bob, '[data-tab=event]');
+  assert.equal((await bob.$$('.photo')).length, 0, 'nothing is shared until Ann says so');
+  await click(ann, '[data-action=share-ready]');
+  await until(
+    ann,
+    () => document.querySelector('.photo-tag.shared') && !document.querySelector('.share-banner'),
+  );
+  await bob.reload();
+  await until(bob, () => document.querySelector('.tabs'));
+  await click(bob, '[data-tab=event]');
+  await until(bob, () => document.querySelector('.photo img')?.naturalWidth > 0);
+  assert.equal((await bob.$$('.photo')).length, 1);
+  assert.match(await text(bob, '.photo-tag'), /Ann/);
+  assert.ok(!(await bob.$('[data-photo-action=unpublish]')), 'only Ann can unshare it');
+  await bob.screenshot({ path: `${dir}/bob-event.png` });
+  await click(ann, '[data-photo-action=unpublish]');
+  await until(ann, () => !document.querySelector('.photo-tag.shared'));
+  await bob.reload();
+  await until(bob, () => document.querySelector('.tabs'));
+  await click(bob, '[data-tab=event]');
+  assert.equal((await bob.$$('.photo')).length, 0, 'unsharing hides it again');
+
   log('Log out and back in');
   await click(ann, '[data-action=logout]');
   await click(ann, '#login');

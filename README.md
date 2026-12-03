@@ -82,7 +82,7 @@ Users can also join an event album by searching invite code or scanning via QR c
 
 ### Album Photo Views
 
-Each album has exactly two photo views: **My uploads** and **Photos of me**. There is also two main sub-functions: **Invite people** and **Add photos**.
+Each album has three photo views: **My uploads**, **Photos of me** and **Event photos**. There is also two main sub-functions: **Invite people** and **Add photos**.
 
 #### My uploads
 
@@ -110,6 +110,15 @@ Photos can be filtered by **People**, **Time**, **Location**, and **Status**.
 #### Photos of Me
 
 Within the selected shared album, show a photo only when `containsMe` and `deliveredToMe` are true and `deliveryState` is completed. A match to another person or a saved bookmark must not make a photo eligible. v1 supplies explicitly labeled sample matching/delivery states; user uploads do not automatically qualify.
+
+#### Event photos
+
+Photos with no people in them, such as the venue, the food or a skyline, that the uploader chose to share with everyone in the album.
+
+- After a photo is checked and no face is found, its uploader sees it tagged **No people · Ready to share**, plus a banner offering **Share all** or **Review** (which filters My uploads by the **Ready to share** status).
+- Nothing is shared automatically. The uploader can share one photo, all suggested photos, or stop sharing at any time.
+- The server only allows sharing a photo that was checked and had no faces (`share_photos` in `0004_event_photos.sql`). If a later check finds a face, the photo stops being shared.
+- Album members see the uploader's name on each event photo. People outside the album cannot see the photo or open its file.
 
 #### Album Invitations
 

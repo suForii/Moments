@@ -457,6 +457,66 @@ p {
 .photo:focus-within .photo-bottom {
   opacity: 1;
 }
+.photo-tag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  max-width: calc(100% - 56px);
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #fffe;
+  color: #8a6a3c;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 9px #0001;
+}
+.photo-tag.shared {
+  color: #59866e;
+}
+.share-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fbf6f1;
+  font-size: 13px;
+}
+.share-banner > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.share-banner svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.share-banner > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.share-banner .primary {
+  width: auto;
+  padding: 8px 14px;
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .share-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .share-banner > div {
+    justify-content: flex-end;
+  }
+}
 .photo-actions {
   display: flex;
   gap: 6px;

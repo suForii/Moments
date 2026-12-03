@@ -56,6 +56,7 @@ const statusOptions = [
   ['processing', 'Processing'],
   ['delivered', 'Matched & delivered'],
   ['no_match', 'No matches'],
+  ['ready', 'Ready to share'],
 ];
 const $ = (s) => document.querySelector(s),
   esc = (v) =>
@@ -174,8 +175,18 @@ function photoStatus(p) {
   return p.status === 'processing' && !state.me.matchUploads ? 'uploaded' : p.status;
 }
 const statusLabel = (p) =>
-  p.mine ? statusOptions.find(([key]) => key === photoStatus(p))?.[1] : 'Delivered to you';
-const viewPhotos = () => albumPhotos().filter((p) => (tab === 'ofme' ? p.deliveredToMe : p.mine));
+  p.mine
+    ? statusOptions.find(([key]) => key === photoStatus(p))?.[1]
+    : p.deliveredToMe
+      ? 'Delivered to you'
+      : `Shared by ${p.sharedBy || 'a member'}`;
+const inTab = {
+  mine: (p) => p.mine,
+  ofme: (p) => p.deliveredToMe,
+  event: (p) => p.shared,
+};
+const viewPhotos = () => albumPhotos().filter(inTab[tab]);
+const readyToShare = () => state.photos.filter((p) => p.readyToShare);
 const photoSet = () =>
   viewPhotos().filter(
     (p) =>
@@ -185,7 +196,8 @@ const photoSet = () =>
           : p.people.some((x) => x.id === filters.person))) &&
       (!filters.time || p.date === filters.time) &&
       (!filters.location || p.location === filters.location) &&
-      (!filters.status || photoStatus(p) === filters.status) &&
+      (!filters.status ||
+        (filters.status === 'ready' ? p.readyToShare : photoStatus(p) === filters.status)) &&
       (!query || p.name.toLowerCase().includes(query.toLowerCase())),
   );
 const unique = (values) => [...new Set(values.filter(Boolean))].sort().map((x) => [x, x]);
@@ -205,10 +217,24 @@ function photoCard(p) {
   const picture = p.isTransfer
     ? `<div class="photo-upload-placeholder">${icon('upload')}<span>${esc(p.name)}</span><small>Uploading… ${Math.round(p.progress || 0)}%</small></div>`
     : `<img src="${esc(p.thumb)}" alt="${esc(p.name)}" loading="lazy">`;
+  const albumButton = !p.mine
+    ? ''
+    : p.readyToShare
+      ? `<button data-photo-action="publish" data-id="${p.id}" title="Share with everyone in the album">${icon('people')}</button>`
+      : p.shared
+        ? `<button data-photo-action="unpublish" data-id="${p.id}" title="Stop sharing with the album">${icon('lock')}</button>`
+        : '';
+  const tag = p.readyToShare
+    ? '<span class="photo-tag">No people · Ready to share</span>'
+    : p.shared && tab !== 'event'
+      ? '<span class="photo-tag shared">In event photos</span>'
+      : p.shared && !p.mine
+        ? `<span class="photo-tag shared">${esc(p.sharedBy || 'Shared')}</span>`
+        : '';
   const buttons = p.isTransfer
     ? ''
-    : `<button data-photo-action="share" data-id="${p.id}" title="Share photo">${icon('share')}</button><button data-photo-action="download" data-id="${p.id}" title="Download photo">${icon('save')}</button>${p.mine ? `<button data-photo-action="delete" data-id="${p.id}" title="Delete photo">${icon('trash')}</button>` : ''}`;
-  return `<article class="photo" tabindex="0" data-photo="${p.id}" aria-label="Open ${esc(p.name)}">${picture}<span class="status ${done ? '' : 'pending'}" title="${esc(statusLabel(p))}">${icon(done ? 'check' : 'clock')}</span><div class="photo-bottom"><span>${esc(p.name)}</span><div class="photo-actions">${buttons}</div></div></article>`;
+    : `${albumButton}<button data-photo-action="share" data-id="${p.id}" title="Share photo">${icon('share')}</button><button data-photo-action="download" data-id="${p.id}" title="Download photo">${icon('save')}</button>${p.mine ? `<button data-photo-action="delete" data-id="${p.id}" title="Delete photo">${icon('trash')}</button>` : ''}`;
+  return `<article class="photo" tabindex="0" data-photo="${p.id}" aria-label="Open ${esc(p.name)}">${picture}${tag}<span class="status ${done ? '' : 'pending'}" title="${esc(statusLabel(p))}">${icon(done ? 'check' : 'clock')}</span><div class="photo-bottom"><span>${esc(p.name)}</span><div class="photo-actions">${buttons}</div></div></article>`;
 }
 function railView() {
   return `<nav class="rail" aria-label="Main navigation"><button class="logo" data-action="home" aria-label="Moments home">m<span style="color:#eab89b">.</span></button><button class="icon ${sidebar ? 'active' : ''}" data-action="sidebar" title="Show or hide event panels" aria-label="Show or hide event panels" aria-expanded="${sidebar}" aria-controls="event-sidebar">${icon('panel')}</button><div class="spacer"></div><button class="icon" data-action="logout" title="${state.me ? 'Log out' : 'Log in'}" aria-label="${state.me ? 'Log out' : 'Log in'}">${icon('logout')}</button>${avatar()}</nav>`;
@@ -234,12 +260,20 @@ function mainView(e) {
         .flatMap((p) => p.people.map((x) => [x.id, x.name]))
         .sort((a, b) => a[1].localeCompare(b[1])),
     ),
-    mine = tab === 'mine';
-  return `<main class="main"><header class="topbar"><div class="crumb">Your albums ${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div><div class="tabs"><button data-tab="mine" class="${mine ? 'active' : ''}">My uploads</button><button data-tab="ofme" class="${mine ? '' : 'active'}">Photos of me</button></div><div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span></div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
+    mine = tab === 'mine',
+    ready = readyToShare();
+  return `<main class="main"><header class="topbar"><div class="crumb">Your albums ${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div><div class="tabs">${tabs.map(([key, label]) => `<button data-tab="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('')}</div>${mine && ready.length ? `<div class="share-banner"><span>${icon('image')}${count(ready.length, 'photo')} with no people in ${ready.length === 1 ? 'it' : 'them'} can go in <b>Event photos</b> for everyone in the album.</span><div><button class="text-button" data-action="review-ready">Review</button><button class="primary" data-action="share-ready">Share ${ready.length === 1 ? 'it' : 'all'}</button></div></div>` : ''}<div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span></div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
 }
+const tabs = [
+  ['mine', 'My uploads'],
+  ['ofme', 'Photos of me'],
+  ['event', 'Event photos'],
+];
 function emptyText(total) {
   if (total) return 'Nothing matches.<br>Adjust your filters or search.';
   if (tab === 'mine') return 'No moments here yet.<br>Add photos to get started.';
+  if (tab === 'event')
+    return 'No event photos yet.<br>Photos with no people in them, like the venue or the food,<br>appear here when the person who took them shares them.';
   return state.me.useFace && state.me.hasSelfies
     ? 'No photos of you yet.<br>They appear here when someone uploads one.'
     : 'To find photos of you, turn on face matching<br>and add your selfies in account settings.';
@@ -694,7 +728,20 @@ async function copy(text) {
 }
 
 // ---------- Photos ----------
+const setShared = (photos, shared) =>
+  attempt(async () => {
+    const changed = await api.photos.setShared(
+      photos.map((p) => p.id),
+      shared,
+    );
+    await refresh();
+    toast(
+      shared ? `${count(changed, 'photo')} shared with the album` : 'Removed from event photos',
+    );
+  });
 const photoActions = {
+  publish: (photo) => setShared([photo], true),
+  unpublish: (photo) => setShared([photo], false),
   download: (photo) =>
     attempt(async () => {
       const url = URL.createObjectURL(await api.photos.blob(photo)),
@@ -749,10 +796,15 @@ async function openPhoto(id) {
   if (!url) return;
   const people = p.people.map((x) => x.name).join(', ');
   modal(
-    `<img class="preview-image" src="${esc(url)}" alt="${esc(p.name)}"><h2 style="font-size:24px">${esc(p.name)}</h2><p>${esc(p.location)} · ${longDate(p.date)} · ${esc(people ? `Delivered to ${people}` : statusLabel(p))}</p><button class="outline" id="light-download">${icon('save')}Download</button>`,
+    `<img class="preview-image" src="${esc(url)}" alt="${esc(p.name)}"><h2 style="font-size:24px">${esc(p.name)}</h2><p>${esc(p.location)} · ${longDate(p.date)} · ${esc(people ? `Delivered to ${people}` : statusLabel(p))}${p.mine && p.shared ? ' · In event photos' : ''}</p><button class="outline" id="light-download">${icon('save')}Download</button>${p.readyToShare ? `<button class="outline" id="light-album">${icon('people')}Share with album</button>` : p.mine && p.shared ? `<button class="outline" id="light-album">${icon('lock')}Stop sharing with album</button>` : ''}`,
     'lightbox',
   );
   $('#light-download').onclick = () => photoActions.download(p);
+  if ($('#light-album'))
+    $('#light-album').onclick = async () => {
+      close();
+      await setShared([p], !p.shared);
+    };
 }
 
 // ---------- Start ----------
@@ -785,6 +837,11 @@ const actions = {
   qr: () => (state.me ? $('#qr').click() : welcome()),
   transfers: toggleTransfers,
   clear: resetFilters,
+  'share-ready': () => setShared(readyToShare(), true),
+  'review-ready': () => {
+    filters = { ...noFilters(), status: 'ready' };
+    render();
+  },
   grid: () => setGrid(false),
   list: () => setGrid(true),
 };

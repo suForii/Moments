@@ -256,3 +256,68 @@ test('closed-test log keeps the nearest distance for every face, matched or not'
   );
   assert.ok([a, b].includes(rows[1].nearest_user));
 });
+
+test('event photos: only no-face photos, only by choice, only for album members', async () => {
+  const t = await createDb();
+  const [a, b, out] = [
+    await t.addUser('ea@test', 'A'),
+    await t.addUser('eb@test', 'B'),
+    await t.addUser('eo@test', 'Out'),
+  ];
+  const e = await t.rpc(a, 'create_event', { p_name: 'Ev', p_date: '2026-11-25', p_location: 'x' });
+  await t.rpc(b, 'join_event', { p_code: (await t.rpc(a, 'my_events'))[0].code });
+  await t.rpc(a, 'set_privacy', { p_use_face: false, p_match_uploads: true, p_version: 'v1' });
+  const add = async () => {
+    const id = crypto.randomUUID();
+    await t.rpc(a, 'add_photo', {
+      p_id: id,
+      p_event: e,
+      p_name: 'a.jpg',
+      p_taken_on: '2026-11-25',
+      p_location: 'Here',
+    });
+    return id;
+  };
+  const [sky, crowd, unchecked] = [await add(), await add(), await add()];
+  await t.rpc(a, 'match_faces', { p_photo: sky, p_faces: [] });
+  await t.rpc(a, 'match_faces', { p_photo: crowd, p_faces: [face(5)] });
+  const view = async (u) =>
+    Object.fromEntries((await t.rpc(u, 'album_photos', { p_event: e })).map((p) => [p.id, p]));
+
+  // Nothing is shared until the uploader says so; only the no-face photo is suggested.
+  let mine = await view(a);
+  assert.deepEqual(
+    [sky, crowd, unchecked].map((id) => mine[id].readyToShare),
+    [true, false, false],
+  );
+  assert.deepEqual(Object.keys(await view(b)), []);
+
+  // Photos with faces, or not checked yet, cannot be shared; someone else's cannot either.
+  assert.equal(
+    await t.rpc(a, 'share_photos', { p_ids: [sky, crowd, unchecked], p_shared: true }),
+    1,
+  );
+  assert.equal(await t.rpc(b, 'share_photos', { p_ids: [crowd], p_shared: true }), 0);
+  const seen = await view(b);
+  assert.deepEqual(Object.keys(seen), [sky]);
+  assert.equal(seen[sky].sharedBy, 'A');
+  assert.equal((await view(a))[sky].readyToShare, false);
+
+  // Members can open the shared file; people outside the album cannot.
+  const file = `${e}/${a}/${sky}.jpg`;
+  const canRead = async (u, name) =>
+    (await t.as(u, 'select private.can_read_file($1) ok', [name]))[0].ok;
+  assert.equal(await canRead(b, file), true);
+  assert.equal(await canRead(out, file), false);
+  assert.equal(await canRead(b, `${e}/${a}/${crowd}.jpg`), false);
+  await assert.rejects(t.rpc(out, 'album_photos', { p_event: e }), /not a member/);
+
+  // A rescan that finds a face stops sharing; unsharing hides it again.
+  await t.rpc(a, 'match_faces', { p_photo: sky, p_faces: [face(6)] });
+  assert.deepEqual(Object.keys(await view(b)), []);
+  await t.rpc(a, 'match_faces', { p_photo: sky, p_faces: [] });
+  await t.rpc(a, 'share_photos', { p_ids: [sky], p_shared: true });
+  assert.equal(await t.rpc(a, 'share_photos', { p_ids: [sky], p_shared: false }), 1);
+  assert.deepEqual(Object.keys(await view(b)), []);
+  assert.equal(await canRead(b, file), false);
+});
