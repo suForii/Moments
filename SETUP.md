@@ -24,8 +24,11 @@ To redeploy after `npx wrangler login`: `npm run deploy`.
 ## Face matching
 
 Faces are found with Human and turned into 128 numbers by SFace (`dist/faces.js`).
-Faces are compared by cosine distance; `match_distance` in `private.settings` is 0.637,
-OpenCV's published cutoff for SFace. Lower is stricter.
+Faces are compared by cosine distance; `match_distance` in `private.settings` is 0.58
+(`0005_tighter_cutoff.sql`). OpenCV publishes 0.637 for SFace, but in the first closed test
+a stranger came out 0.636 from a member while real matches were all 0.56 or closer.
+Lower is stricter. Re-checking a photo replaces its matches, so tightening takes effect
+the next time each uploader opens the album.
 
 `private.match_log` (from `0002_match_log.sql`) records the nearest distance for every
 face found, for tuning during closed tests. It stores no face data. Drop it before launch.

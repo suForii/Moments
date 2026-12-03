@@ -133,7 +133,7 @@ async function describe({ sface, ort }, image, points) {
 }
 
 let queue = Promise.resolve();
-/** Returns [{ embedding, score, x, y, w, h, yaw }]. Calls are run one at a time. */
+/** Returns [{ embedding, box, score, x, y, w, h, yaw }]. Calls are run one at a time. */
 export function findFaces(blob, { tiles = true } = {}) {
   const job = queue.then(() => scan(blob, tiles));
   queue = job.catch(() => {});
@@ -166,7 +166,11 @@ async function scan(blob, tiles) {
         };
         if (found.some((other) => overlaps(item, other))) continue;
         const embedding = await describe(models, image, landmarks(face.mesh, x, y));
-        if (embedding) found.push({ ...item, embedding });
+        // Where the face is, as fractions of the picture, so it can be pointed out later.
+        const box = [item.x / W, item.y / H, item.w / W, item.h / H].map(
+          (n) => Math.round(Math.min(Math.max(n, 0), 1) * 1e4) / 1e4,
+        );
+        if (embedding) found.push({ ...item, box, embedding });
         if (found.length === 60) return found;
       }
     }

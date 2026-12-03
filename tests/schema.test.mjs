@@ -321,3 +321,117 @@ test('event photos: only no-face photos, only by choice, only for album members'
   assert.deepEqual(Object.keys(await view(b)), []);
   assert.equal(await canRead(b, file), false);
 });
+
+test('a re-check takes back a match that is no longer close enough', async () => {
+  const t = await createDb();
+  const [a, b] = [await t.addUser('ra@test', 'A'), await t.addUser('rb@test', 'B')];
+  const e = await t.rpc(a, 'create_event', { p_name: 'Re', p_date: '2026-11-25', p_location: 'x' });
+  await t.rpc(b, 'join_event', { p_code: (await t.rpc(a, 'my_events'))[0].code });
+  await t.rpc(a, 'set_privacy', { p_use_face: false, p_match_uploads: true, p_version: 'v1' });
+  await t.rpc(b, 'set_privacy', { p_use_face: true, p_match_uploads: false, p_version: 'v1' });
+  await t.rpc(null, 'submit_enrollment', {
+    p_token: await t.rpc(b, 'create_enrollment'),
+    p_faces: selfies(1),
+  });
+  const id = crypto.randomUUID();
+  await t.rpc(a, 'add_photo', {
+    p_id: id,
+    p_event: e,
+    p_name: 'a.jpg',
+    p_taken_on: '2026-11-25',
+    p_location: 'Here',
+  });
+  const seen = async () => (await t.rpc(b, 'album_photos', { p_event: e })).map((p) => p.id);
+  // A face halfway between B and someone else: cosine distance 1 - cos(60°) = 0.5 matches.
+  const near = Array.from({ length: 128 }, (_, i) => (i === 1 ? 1 : i === 2 ? Math.sqrt(3) : 0));
+  // Cosine distance 1 - 0.4 = 0.6: inside the old 0.637 cutoff, outside the new 0.58 one.
+  const edge = Array.from({ length: 128 }, (_, i) =>
+    i === 1 ? 0.4 : i === 2 ? Math.sqrt(0.84) : 0,
+  );
+  await t.rpc(a, 'match_faces', { p_photo: id, p_faces: [near] });
+  assert.deepEqual(await seen(), [id]);
+  await t.rpc(a, 'match_faces', { p_photo: id, p_faces: [edge] });
+  assert.deepEqual(await seen(), [], 'too far now, so it is taken back');
+  const [{ status }] = await t.rpc(a, 'album_photos', { p_event: e });
+  assert.equal(status, 'no_match');
+
+  // Someone who turned matching off keeps what was already delivered.
+  await t.rpc(a, 'match_faces', { p_photo: id, p_faces: [near] });
+  await t.rpc(b, 'set_privacy', { p_use_face: false, p_match_uploads: false, p_version: 'v1' });
+  await t.rpc(a, 'match_faces', { p_photo: id, p_faces: [edge] });
+  assert.deepEqual(await seen(), [id]);
+});
+
+test('possible matches wait for the uploader, who can only confirm suggested people', async () => {
+  const t = await createDb();
+  const [a, b, c] = [
+    await t.addUser('pa@test', 'A'),
+    await t.addUser('pb@test', 'B'),
+    await t.addUser('pc@test', 'C'),
+  ];
+  const e = await t.rpc(a, 'create_event', { p_name: 'Pm', p_date: '2026-11-25', p_location: 'x' });
+  const code = (await t.rpc(a, 'my_events'))[0].code;
+  for (const u of [b, c]) await t.rpc(u, 'join_event', { p_code: code });
+  await t.rpc(a, 'set_privacy', { p_use_face: false, p_match_uploads: true, p_version: 'v1' });
+  for (const [u, axis] of [
+    [b, 1],
+    [c, 9],
+  ]) {
+    await t.rpc(u, 'set_privacy', { p_use_face: true, p_match_uploads: false, p_version: 'v1' });
+    await t.rpc(null, 'submit_enrollment', {
+      p_token: await t.rpc(u, 'create_enrollment'),
+      p_faces: selfies(axis),
+    });
+  }
+  const id = crypto.randomUUID();
+  await t.rpc(a, 'add_photo', {
+    p_id: id,
+    p_event: e,
+    p_name: 'a.jpg',
+    p_taken_on: '2026-11-25',
+    p_location: 'Here',
+  });
+  // Cosine distance 0.63 from B: between the 0.58 cutoff and the 0.68 "maybe" limit.
+  const cos = 0.37,
+    maybe = Array.from({ length: 128 }, (_, i) =>
+      i === 1 ? cos : i === 2 ? Math.sqrt(1 - cos * cos) : 0,
+    );
+  const box = [0.1, 0.2, 0.05, 0.07];
+  const check = () =>
+    t.rpc(a, 'match_faces', {
+      p_photo: id,
+      p_faces: [maybe, face(60)],
+      p_boxes: [box, [2, 0, 0, 0]],
+    });
+  const seen = async (u) => (await t.rpc(u, 'album_photos', { p_event: e })).map((p) => p.id);
+  const mine = async () => (await t.rpc(a, 'album_photos', { p_event: e }))[0];
+
+  await check();
+  assert.deepEqual((await mine()).review, [{ id: b, name: 'B', box }]);
+  assert.deepEqual(await seen(b), [], 'B sees nothing until the uploader says yes');
+  await assert.rejects(
+    t.rpc(a, 'resolve_match', { p_photo: id, p_user: c, p_confirm: true }),
+    /nothing to confirm/,
+  );
+  await assert.rejects(
+    t.rpc(b, 'resolve_match', { p_photo: id, p_user: b, p_confirm: true }),
+    /nothing to confirm/,
+  );
+
+  // "No" is remembered across re-checks.
+  await t.rpc(a, 'resolve_match', { p_photo: id, p_user: b, p_confirm: false });
+  await check();
+  assert.deepEqual((await mine()).review, []);
+  assert.deepEqual(await seen(b), []);
+
+  // Old-style calls without boxes still work, and "yes" survives later re-checks.
+  await t.db.query('delete from public.possible_matches');
+  await t.rpc(a, 'match_faces', { p_photo: id, p_faces: [maybe] });
+  assert.deepEqual((await mine()).review, [{ id: b, name: 'B', box: null }]);
+  await t.rpc(a, 'resolve_match', { p_photo: id, p_user: b, p_confirm: true });
+  assert.deepEqual(await seen(b), [id]);
+  assert.equal((await mine()).status, 'delivered');
+  await check();
+  assert.deepEqual(await seen(b), [id], 'a re-check does not undo a confirmation');
+  assert.deepEqual((await mine()).review, []);
+});

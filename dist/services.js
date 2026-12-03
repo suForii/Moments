@@ -144,6 +144,10 @@ export const api = {
   },
   matching: {
     pending: (eventId) => rpc('photos_to_scan', { p_event: eventId }),
-    submit: (photoId, faces) => rpc('match_faces', { p_photo: photoId, p_faces: faces }),
+    submit: (photoId, faces, boxes) =>
+      rpc('match_faces', { p_photo: photoId, p_faces: faces, p_boxes: boxes }),
+    /** The uploader confirms (true) or rejects (false) a possible match. */
+    resolve: (photoId, userId, confirm) =>
+      rpc('resolve_match', { p_photo: photoId, p_user: userId, p_confirm: confirm }),
   },
 };

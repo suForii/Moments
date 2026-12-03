@@ -120,6 +120,15 @@ Photos with no people in them, such as the venue, the food or a skyline, that th
 - The server only allows sharing a photo that was checked and had no faces (`share_photos` in `0004_event_photos.sql`). If a later check finds a face, the photo stops being shared.
 - Album members see the uploader's name on each event photo. People outside the album cannot see the photo or open its file.
 
+#### Possible matches
+
+Faces close to a member but not close enough to be sure (cosine distance between `match_distance` 0.58 and `suggest_distance` 0.68) are held for the uploader instead of being sent or dropped.
+
+- The uploader sees a **Possible match · Check** tag and a banner. **Review** shows the face enlarged and outlined, and asks "Is this Ryan?": **Yes, send it**, **No**, or **Ask me later**.
+- The suggested member sees nothing until the uploader says yes, and is never told they were suggested.
+- The uploader can only confirm people the matcher suggested (`resolve_match` in `0006_possible_matches.sql`), never choose someone themselves.
+- A "no" is remembered, and a "yes" is kept, when the photo is checked again.
+
 #### Album Invitations
 
 <p align="left"><img src="previewImages/task-2-album-header-and-actions.png" alt="Album header and invitation action"></p>
@@ -221,4 +230,4 @@ Moments is meant to be used mostly on phones; the desktop layout stays for lapto
 
 ## 8. Testing
 
-`npm test` covers the access rules. `tests/e2e.mjs` drives the full app in Chrome, `tests/e2e-extra.mjs` covers edge cases, and `tests/e2e-phone.mjs` runs on an iPhone-sized touch screen. The browser tests take a folder with `f12.jpg` and `f47.jpg` (one clear face each) and `group.jpg`.
+`npm test` covers the access rules. `tests/e2e.mjs` drives the full app in Chrome, `tests/e2e-extra.mjs` covers edge cases, `tests/e2e-phone.mjs` runs on an iPhone-sized touch screen, and `tests/e2e-review.mjs` covers possible matches. The browser tests take a folder with `f12.jpg` and `f47.jpg` (one clear face each) and `group.jpg`.

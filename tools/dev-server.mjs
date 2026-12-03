@@ -8,7 +8,17 @@ import { createDb } from './local-db.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const port = Number(process.env.PORT || 8930);
-const { as, rpc, addUser } = await createDb();
+const { db, as, rpc, addUser } = await createDb();
+// Tests can move the match cutoffs to force a "possible match" with real photos.
+for (const [key, env] of [
+  ['match_distance', 'MATCH_DISTANCE'],
+  ['suggest_distance', 'SUGGEST_DISTANCE'],
+])
+  if (process.env[env])
+    await db.query('update private.settings set value = $1 where key = $2', [
+      Number(process.env[env]),
+      key,
+    ]);
 // Apply the production security headers here too, so problems show up early.
 const headers = Object.fromEntries(
   (await readFile(join(root, '_headers'), 'utf8'))
