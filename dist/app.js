@@ -566,7 +566,7 @@ function accountSettings() {
     `<button class="account-row" data-settings-action="${action}"><span class="account-row-icon">${icon(glyph)}</span><span><strong>${title}</strong><small>${detail}</small></span>${icon('chevron')}</button>`;
   const { name, useFace, matchUploads, hasSelfies } = state.me;
   modal(
-    `<div class="account-profile"><img src="${badge(name)}" alt=""><div><h2>${esc(name)}</h2><p>${esc(state.email)}</p><button class="text-button" data-settings-action="profile">Edit profile</button></div></div><div class="account-card">${row('image', 'My selfies', hasSelfies ? 'Replace your face references' : useFace ? 'Not added yet' : 'Turn on face matching first', 'selfies')}</div><h3 class="account-section-title">Privacy & permissions</h3><div class="account-card"><label class="account-toggle"><span><strong>Use my face for matching</strong><small>Find me in events I join</small></span><input id="account-use-face" type="checkbox" ${useFace ? 'checked' : ''}><i></i></label><label class="account-toggle"><span><strong>Match people in my uploads</strong><small>Check for members who opted in</small></span><input id="account-match-uploads" type="checkbox" ${matchUploads ? 'checked' : ''}><i></i></label>${row('lock', 'Privacy policy', 'How your face data is used and deleted', 'privacy')}</div><h3 class="account-section-title">Account</h3><div class="account-card">${row('settings', 'Change password', 'Choose a new password', 'password')}${row('trash', 'Delete account', 'Erase your photos, face data and account', 'remove')}</div><p class="account-note">Turning off face matching deletes your face signature right away. Photos already delivered to you stay.</p>`,
+    `<div class="account-profile"><img src="${badge(name)}" alt=""><div><h2>${esc(name)}</h2><p>${esc(state.email)}</p><button class="text-button" data-settings-action="profile">Edit profile</button></div></div><div class="account-card">${row('image', 'My selfies', hasSelfies ? 'Replace your face references' : useFace ? 'Not added yet' : 'Turn on face matching first', 'selfies')}</div><h3 class="account-section-title">Privacy & permissions</h3><div class="account-card"><label class="account-toggle"><span><strong>Use my face for matching</strong><small>Find me in events I join</small></span><input id="account-use-face" type="checkbox" ${useFace ? 'checked' : ''}><i></i></label><label class="account-toggle"><span><strong>Match people in my uploads</strong><small>Check for members who opted in</small></span><input id="account-match-uploads" type="checkbox" ${matchUploads ? 'checked' : ''}><i></i></label>${row('lock', 'Privacy policy', 'How your face data is used and deleted', 'privacy')}</div><h3 class="account-section-title">Account</h3><div class="account-card">${row('settings', 'Change password', 'Choose a new password', 'password')}${row('logout', 'Log out', 'Sign out of Moments on this device', 'logout')}${row('trash', 'Delete account', 'Erase your photos, face data and account', 'remove')}</div><p class="account-note">Turning off face matching deletes your face signature right away. Photos already delivered to you stay.</p>`,
     'account-dialog',
   );
   const save = async () => {
@@ -587,6 +587,10 @@ function accountSettings() {
     password: newPassword,
     profile: editProfile,
     remove: deleteAccount,
+    logout: () => {
+      close();
+      actions.logout();
+    },
   };
   document
     .querySelectorAll('[data-settings-action]')

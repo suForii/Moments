@@ -162,6 +162,14 @@ try {
   });
   assert.deepEqual(sheet, [390, 0]);
   await shot('sheet');
+  await page.keyboard.press('Escape');
+  await until(() => !document.querySelector('.overlay'));
+
+  log('Log out from account settings, since phones have no side rail');
+  await click('.topbar .avatar');
+  await click('[data-settings-action=logout]');
+  await page.waitForSelector('#get-started, #login', { timeout: 15000 });
+  assert.ok(!(await page.$('.bottom-bar')), 'logged out: no album navigation');
   const manifest = await (await fetch(`${base}manifest.webmanifest`)).json();
   assert.equal(manifest.display, 'standalone');
   for (const icon of manifest.icons)
