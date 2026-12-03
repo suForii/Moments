@@ -36,7 +36,13 @@ const paths = {
   list: 'M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01',
   image: 'M3 3h18v18H3zM3 16l6-6 5 5 3-3 4 4M16 7h.01',
   logout: 'M9 3H3v18h6M9 12h12m-4-4 4 4-4 4',
+  albums: 'M3 8h18v12H3zM6 4h12M5 6h14',
+  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  venue: 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6',
+  camera: 'M3 8h4l2-3h6l2 3h4v12H3zM15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
 };
+/** Phones and tablets get the touch layout and take selfies on the same device. */
+const onPhone = () => matchMedia('(max-width: 700px), (pointer: coarse)').matches;
 const icon = (n) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n] || paths.image}"/></svg>`;
 // Bump this whenever the wording of the privacy choices changes.
@@ -133,12 +139,21 @@ async function openAlbum(id) {
 }
 let scanning = false;
 /** Looks for people in my photos that are new, or whose album changed since the last check. */
+let checking = null, // { done, total } while photos are being checked on this device
+  wakeLock = null;
 async function scanAlbum() {
   if (scanning || !active || !state.me?.matchUploads) return;
   scanning = true;
   const album = active;
   try {
-    for (const photo of await api.matching.pending(album)) {
+    const pending = await api.matching.pending(album);
+    if (pending.length) {
+      checking = { done: 0, total: pending.length };
+      // Phones pause pages whose screen goes dark, so keep it on while checking.
+      wakeLock = await navigator.wakeLock?.request('screen').catch(() => null);
+      render();
+    }
+    for (const photo of pending) {
       if (active !== album || !state.me?.matchUploads) break;
       try {
         const faces = await findFaces(await api.photos.blob(photo));
@@ -150,12 +165,19 @@ async function scanAlbum() {
         console.error('Matching failed', error);
         toast('Some photos could not be checked for people. We will try again later.');
       }
+      if (checking) checking.done++;
       await refresh();
     }
   } catch (error) {
     console.error('Matching failed', error);
   } finally {
     scanning = false;
+    if (checking) {
+      checking = null;
+      wakeLock?.release().catch(() => {});
+      wakeLock = null;
+      render();
+    }
   }
   if (active !== album) scanAlbum();
 }
@@ -252,7 +274,7 @@ function sidebarView() {
 }
 function mainView(e) {
   if (!e)
-    return `<main class="main"><div class="content"><div class="empty">${state.me ? 'You have no albums yet.<br>Open the side panel to create an event or join one with a code.' : 'Log in to see your albums.'}</div></div></main>`;
+    return `<main class="main"><div class="content"><div class="empty">${state.me ? (innerWidth <= 700 ? 'You have no albums yet.<br>Tap + to create an event, or Albums to join one with a code.' : 'You have no albums yet.<br>Open the side panel to create an event or join one with a code.') : 'Log in to see your albums.'}</div></div></main>`;
   const all = viewPhotos(),
     photos = photoSet(),
     people = new Map(
@@ -262,13 +284,21 @@ function mainView(e) {
     ),
     mine = tab === 'mine',
     ready = readyToShare();
-  return `<main class="main"><header class="topbar"><div class="crumb">Your albums ${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div><div class="tabs">${tabs.map(([key, label]) => `<button data-tab="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('')}</div>${mine && ready.length ? `<div class="share-banner"><span>${icon('image')}${count(ready.length, 'photo')} with no people in ${ready.length === 1 ? 'it' : 'them'} can go in <b>Event photos</b> for everyone in the album.</span><div><button class="text-button" data-action="review-ready">Review</button><button class="primary" data-action="share-ready">Share ${ready.length === 1 ? 'it' : 'all'}</button></div></div>` : ''}<div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span></div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
+  return `<main class="main"><header class="topbar"><div class="crumb">Your albums ${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div><div class="tabs">${tabs.map(([key, label]) => `<button data-tab="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('')}</div>${mine && ready.length ? `<div class="share-banner"><span>${icon('image')}<span>${count(ready.length, 'photo')} with no people in ${ready.length === 1 ? 'it' : 'them'} can go in <b>Event photos</b> for everyone in the album.</span></span><div><button class="text-button" data-action="review-ready">Review</button><button class="primary" data-action="share-ready">Share ${ready.length === 1 ? 'it' : 'all'}</button></div></div>` : ''}${checking ? `<div class="checking-banner" role="status">${icon('clock')}<span>Checking photos for people · ${Math.min(checking.done + 1, checking.total)} of ${checking.total}<small>Keep Moments open until this finishes.</small></span><i style="width:${Math.round((checking.done / checking.total) * 100)}%"></i></div>` : ''}<div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span></div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
 }
 const tabs = [
   ['mine', 'My uploads'],
   ['ofme', 'Photos of me'],
   ['event', 'Event photos'],
 ];
+// Phone navigation; hidden on wider screens by the stylesheet.
+function bottomBarView() {
+  if (!state.me) return '';
+  const e = currentEvent(),
+    item = ([key, label], glyph) =>
+      `<button data-tab="${key}" class="${e && tab === key && !sidebar ? 'active' : ''}" ${e ? '' : 'disabled'}>${icon(glyph)}<span>${label}</span></button>`;
+  return `<nav class="bottom-bar" aria-label="Album sections"><button data-action="albums" class="${sidebar || !e ? 'active' : ''}">${icon('albums')}<span>Albums</span></button>${item(tabs[0], 'image')}<button class="bottom-add" data-action="${e ? 'upload' : 'create'}" aria-label="${e ? 'Add photos' : 'Create an event'}">${icon('plus')}</button>${item(tabs[1], 'user')}${item(tabs[2], 'venue')}</nav>`;
+}
 function emptyText(total) {
   if (total) return 'Nothing matches.<br>Adjust your filters or search.';
   if (tab === 'mine') return 'No moments here yet.<br>Add photos to get started.';
@@ -286,7 +316,7 @@ function render() {
   const kept = focus && [focus.id, focus.selectionStart];
   const code = $('#join-search')?.value || '';
   $('#app').innerHTML =
-    `<div class="workspace">${railView()}${sidebarView()}${mainView(currentEvent())}</div>`;
+    `<div class="workspace">${railView()}${sidebarView()}${mainView(currentEvent())}${bottomBarView()}</div>`;
   bind();
   if (code) {
     $('#join-search').value = code;
@@ -317,7 +347,9 @@ function bind() {
       (b.onclick = () => {
         tab = b.dataset.tab;
         filters = noFilters();
+        if (innerWidth <= 700) sidebar = false;
         render();
+        if (innerWidth <= 700) scrollTo(0, 0);
       }),
   );
   each(
@@ -485,8 +517,11 @@ async function selfieStep(setup) {
     qr = qrcode(0, 'M');
   qr.addData(mobileUrl);
   qr.make();
+  const phone = onPhone();
   modal(
-    `<div class="steps">${setup ? 'GETTING TO KNOW YOU · 2 OF 2' : 'FACE SETTINGS'}</div><h2>${setup ? 'Use your phone<br>to find yourself.' : 'Update your selfies.'}</h2><p>Scan the QR code and add three clear angles: <strong>front, turn left, and turn right</strong>.</p>${state.me.hasSelfies ? `<div class="selfie-current">${icon('check')}<span><strong>Current enrollment</strong><small>3 reference selfies registered</small></span></div>` : ''}<div class="enrollment-layout"><div class="enrollment-qr"><img src="${qrPng(qr)}" alt="QR code to open the mobile selfie capture page"></div><div class="enrollment-copy"><strong>Scan with your phone</strong><span>Keep this window open while you complete the guided capture. The code works once, for 15 minutes.</span><div id="enrollment-status" class="enrollment-status">${icon('clock')}Waiting for your phone</div></div></div><a class="outline enrollment-preview" href="${mobileUrl}" target="_blank" rel="noopener">${icon('image')}Use this computer instead</a><p class="enrollment-note">Your selfies stay on your phone. Only a face signature is saved.</p><button class="primary" id="selfie-next" disabled>${setup ? 'Continue' : 'Done'}</button><div class="alternate"><button class="text-button" id="selfie-skip">${setup ? 'Skip for now' : 'Back to account settings'}</button></div>`,
+    phone
+      ? `<div class="steps">${setup ? 'GETTING TO KNOW YOU · 2 OF 2' : 'FACE SETTINGS'}</div><h2>${setup ? 'Take three<br>quick selfies.' : 'Update your selfies.'}</h2><p>Add three clear angles: <strong>front, turn left, and turn right</strong>. The camera opens in a new tab; come back here when you are done.</p>${state.me.hasSelfies ? `<div class="selfie-current">${icon('check')}<span><strong>Current enrollment</strong><small>3 reference selfies registered</small></span></div>` : ''}<a class="primary enrollment-preview enrollment-camera" href="${mobileUrl}" target="_blank" rel="noopener">${icon('camera')}Open camera</a><div id="enrollment-status" class="enrollment-status">${icon('clock')}Waiting for your selfies</div><p class="enrollment-note">Your selfies stay on this phone. Only a face signature is saved. The link works once, for 15 minutes.</p><button class="primary" id="selfie-next" disabled>${setup ? 'Continue' : 'Done'}</button><div class="alternate"><button class="text-button" id="selfie-skip">${setup ? 'Skip for now' : 'Back to account settings'}</button></div>`
+      : `<div class="steps">${setup ? 'GETTING TO KNOW YOU · 2 OF 2' : 'FACE SETTINGS'}</div><h2>${setup ? 'Use your phone<br>to find yourself.' : 'Update your selfies.'}</h2><p>Scan the QR code and add three clear angles: <strong>front, turn left, and turn right</strong>.</p>${state.me.hasSelfies ? `<div class="selfie-current">${icon('check')}<span><strong>Current enrollment</strong><small>3 reference selfies registered</small></span></div>` : ''}<div class="enrollment-layout"><div class="enrollment-qr"><img src="${qrPng(qr)}" alt="QR code to open the mobile selfie capture page"></div><div class="enrollment-copy"><strong>Scan with your phone</strong><span>Keep this window open while you complete the guided capture. The code works once, for 15 minutes.</span><div id="enrollment-status" class="enrollment-status">${icon('clock')}Waiting for your phone</div></div></div><a class="outline enrollment-preview" href="${mobileUrl}" target="_blank" rel="noopener">${icon('image')}Use this computer instead</a><p class="enrollment-note">Your selfies stay on your phone. Only a face signature is saved.</p><button class="primary" id="selfie-next" disabled>${setup ? 'Continue' : 'Done'}</button><div class="alternate"><button class="text-button" id="selfie-skip">${setup ? 'Skip for now' : 'Back to account settings'}</button></div>`,
   );
   const next = () => {
     clearInterval(enrollmentTimer);
@@ -795,16 +830,29 @@ async function openPhoto(id) {
   const url = await attempt(() => api.photos.fullUrl(p));
   if (!url) return;
   const people = p.people.map((x) => x.name).join(', ');
+  const button = (key, glyph, label) =>
+    `<button class="outline" data-light="${key}">${icon(glyph)}<span>${label}</span></button>`;
+  const album = p.readyToShare
+    ? button('album', 'people', 'Share with album')
+    : p.mine && p.shared
+      ? button('album', 'lock', 'Stop sharing')
+      : '';
   modal(
-    `<img class="preview-image" src="${esc(url)}" alt="${esc(p.name)}"><h2 style="font-size:24px">${esc(p.name)}</h2><p>${esc(p.location)} · ${longDate(p.date)} · ${esc(people ? `Delivered to ${people}` : statusLabel(p))}${p.mine && p.shared ? ' · In event photos' : ''}</p><button class="outline" id="light-download">${icon('save')}Download</button>${p.readyToShare ? `<button class="outline" id="light-album">${icon('people')}Share with album</button>` : p.mine && p.shared ? `<button class="outline" id="light-album">${icon('lock')}Stop sharing with album</button>` : ''}`,
+    `<img class="preview-image" src="${esc(url)}" alt="${esc(p.name)}"><div class="lightbox-info"><h2>${esc(p.name)}</h2><p>${esc(p.location)} · ${longDate(p.date)} · ${esc(people ? `Delivered to ${people}` : statusLabel(p))}${p.mine && p.shared ? ' · In event photos' : ''}</p></div><div class="lightbox-actions">${button('download', 'save', 'Download')}${button('share', 'share', 'Share')}${album}${p.mine ? button('delete', 'trash', 'Delete') : ''}</div>`,
     'lightbox',
   );
-  $('#light-download').onclick = () => photoActions.download(p);
-  if ($('#light-album'))
-    $('#light-album').onclick = async () => {
+  const run = {
+    download: () => photoActions.download(p),
+    share: () => photoActions.share(p),
+    album: async () => {
       close();
       await setShared([p], !p.shared);
-    };
+    },
+    delete: () => photoActions.delete(p),
+  };
+  document
+    .querySelectorAll('[data-light]')
+    .forEach((b) => (b.onclick = () => run[b.dataset.light]()));
 }
 
 // ---------- Start ----------
@@ -820,6 +868,10 @@ const actions = {
   home: () => state.events[0] && attempt(() => openAlbum(state.events[0].id)),
   sidebar: () => {
     sidebar = !sidebar;
+    render();
+  },
+  albums: () => {
+    sidebar = !sidebar || !currentEvent();
     render();
   },
   account: accountSettings,

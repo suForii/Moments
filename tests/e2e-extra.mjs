@@ -327,9 +327,15 @@ try {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       const hidden = await ann.evaluate(() =>
-        [...document.querySelectorAll('.main button, .main select')]
-          .filter((b) => b.offsetParent && b.getBoundingClientRect().right > innerWidth + 1)
-          .map((b) => b.title || b.innerText),
+        [...document.querySelectorAll('.main button, .main select, .filter-group')]
+          // Filters on a phone are a row you swipe sideways; the row itself must fit.
+          .filter(
+            (b) =>
+              b.offsetParent &&
+              (b.classList.contains('filter-group') || !b.closest('.filter-group')),
+          )
+          .filter((b) => b.getBoundingClientRect().right > innerWidth + 1)
+          .map((b) => b.title || b.innerText || b.className),
       );
       assert.equal(await ann.$eval('.sidebar', (b) => b.classList.contains('hidden')), w <= 800);
       assert.ok(over <= 0, `${over}px too wide`);

@@ -119,6 +119,11 @@ $('#complete').onclick = async () => {
     }
     await api.enrollment.submit(token, faces);
     $('#done').hidden = false;
+    // A tab opened from Moments can close itself; otherwise go back to the app.
+    $('#back').onclick = () => {
+      window.close();
+      setTimeout(() => location.assign('./'), 300);
+    };
     $('#complete').hidden = true;
     stream?.getTracks().forEach((track) => track.stop());
     photos.length = 0;

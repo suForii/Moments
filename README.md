@@ -201,6 +201,16 @@ Moments friends use a distinct product color because they refer to relationships
 
 The backend is the SQL files in `supabase/migrations/`, run in order. Clients cannot read tables directly; every call is a checked SQL function, and `dist/services.js` is the only file that calls them. Photo files are private and readable only by the uploader and the people they were delivered to.
 
-## 7. Testing
+## 7. Phone layout
 
-`npm test` covers the access rules. `tests/e2e.mjs` drives the full app in Chrome.
+Moments is meant to be used mostly on phones; the desktop layout stays for laptops.
+
+- At 700px wide or less: a bottom bar (Albums, My uploads, **+**, Photos of me, Event photos) replaces the side rail and tabs, photos sit in a 3-wide grid, and dialogs open as bottom sheets.
+- On touch screens, tapping a photo opens a full-screen viewer with Download, Share, Share with album and Delete, because there is no hover.
+- On a phone, selfie setup opens the camera on the same phone instead of showing a QR code.
+- While photos are being checked for people, a progress bar asks people to keep Moments open, and the screen is kept awake where the browser allows it.
+- `manifest.webmanifest` and `icons/` let people use **Add to Home Screen** so it opens like an app.
+
+## 8. Testing
+
+`npm test` covers the access rules. `tests/e2e.mjs` drives the full app in Chrome, `tests/e2e-extra.mjs` covers edge cases, and `tests/e2e-phone.mjs` runs on an iPhone-sized touch screen. The browser tests take a folder with `f12.jpg` and `f47.jpg` (one clear face each) and `group.jpg`.

@@ -172,7 +172,8 @@ export async function queueTransfers(selected, event) {
     if (ok) queued.push(item);
   }
   mode = 'uploads';
-  setOpen(true);
+  // On phones the photo tiles show progress; open the panel there only to show a problem.
+  if (innerWidth > 700 || transfers.some((t) => t.upload === 'failed')) setOpen(true);
   for (const item of queued) if (transfers.includes(item)) await send(item);
 }
 // Leaving the page would cancel uploads in progress.

@@ -30,6 +30,8 @@ const types = {
   '.js': 'text/javascript',
   '.mjs': 'text/javascript',
   '.wasm': 'application/wasm',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
   '.css': 'text/css',
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
