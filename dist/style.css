@@ -1931,6 +1931,12 @@ p {
     opacity: 1;
     transition: 0.25s;
   }
+  /* With a sheet open, messages move to the top so they never cover its buttons. */
+  body:has(.overlay) #toast {
+    bottom: auto;
+    top: calc(14px + env(safe-area-inset-top));
+    transform: translateX(-50%);
+  }
   /* Sheets, the photo viewer and the upload panel sit above the bottom bar. */
   .overlay {
     z-index: 30;
@@ -2028,4 +2034,19 @@ p {
   .enrollment-camera + .enrollment-status {
     margin-top: 12px;
   }
+}
+
+.download-all {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.download-all svg {
+  width: 16px;
+  height: 16px;
+}
+.bulk-dialog .transfer-track {
+  margin-top: 6px;
 }

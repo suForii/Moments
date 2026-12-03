@@ -9,6 +9,7 @@ import {
 } from './transfers.js';
 import { api, configured } from './services.js';
 import { findFaces } from './faces.js';
+import { makeZip, fileNames } from './zip.js';
 const paths = {
   transfer: 'M8 19V5m-4 4 4-4 4 4M16 5v14m-4-4 4 4 4-4',
   plus: 'M12 5v14M5 12h14',
@@ -284,7 +285,7 @@ function mainView(e) {
     ),
     mine = tab === 'mine',
     ready = readyToShare();
-  return `<main class="main"><header class="topbar"><div class="crumb">Your albums ${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div><div class="tabs">${tabs.map(([key, label]) => `<button data-tab="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('')}</div>${mine && ready.length ? `<div class="share-banner"><span>${icon('image')}<span>${count(ready.length, 'photo')} with no people in ${ready.length === 1 ? 'it' : 'them'} can go in <b>Event photos</b> for everyone in the album.</span></span><div><button class="text-button" data-action="review-ready">Review</button><button class="primary" data-action="share-ready">Share ${ready.length === 1 ? 'it' : 'all'}</button></div></div>` : ''}${checking ? `<div class="checking-banner" role="status">${icon('clock')}<span>Checking photos for people · ${Math.min(checking.done + 1, checking.total)} of ${checking.total}<small>Keep Moments open until this finishes.</small></span><i style="width:${Math.round((checking.done / checking.total) * 100)}%"></i></div>` : ''}<div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span></div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
+  return `<main class="main"><header class="topbar"><div class="crumb">Your albums ${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div><div class="tabs">${tabs.map(([key, label]) => `<button data-tab="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('')}</div>${mine && ready.length ? `<div class="share-banner"><span>${icon('image')}<span>${count(ready.length, 'photo')} with no people in ${ready.length === 1 ? 'it' : 'them'} can go in <b>Event photos</b> for everyone in the album.</span></span><div><button class="text-button" data-action="review-ready">Review</button><button class="primary" data-action="share-ready">Share ${ready.length === 1 ? 'it' : 'all'}</button></div></div>` : ''}${checking ? `<div class="checking-banner" role="status">${icon('clock')}<span>Checking photos for people · ${Math.min(checking.done + 1, checking.total)} of ${checking.total}<small>Keep Moments open until this finishes.</small></span><i style="width:${Math.round((checking.done / checking.total) * 100)}%"></i></div>` : ''}<div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span>${tab !== 'mine' && photos.length ? `<button class="text-button download-all" data-action="download-all">${icon('save')}Download all</button>` : ''}</div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
 }
 const tabs = [
   ['mine', 'My uploads'],
@@ -855,6 +856,75 @@ async function openPhoto(id) {
     .forEach((b) => (b.onclick = () => run[b.dataset.light]()));
 }
 
+/** Saves every photo in the current view: to the camera roll on phones, as a .zip elsewhere. */
+async function downloadAll() {
+  const list = photoSet().filter((p) => !p.isTransfer),
+    view = tabs.find(([key]) => key === tab)[1],
+    album = currentEvent()?.name || 'Album';
+  if (!list.length) return;
+  modal(
+    `<div class="eyebrow">${esc(view.toUpperCase())}</div><h2>Getting your photos ready</h2><p id="bulk-progress">0 of ${list.length}</p><div class="transfer-track"><span id="bulk-bar" style="width:0%"></span></div>`,
+    'bulk-dialog',
+  );
+  const names = fileNames(list.map((p) => p.name)),
+    files = new Array(list.length);
+  let done = 0,
+    next = 0;
+  const worker = async () => {
+    while (next < list.length && $('#bulk-progress')) {
+      const i = next++;
+      files[i] = new File([await api.photos.blob(list[i])], names[i], { type: 'image/jpeg' });
+      done++;
+      if ($('#bulk-progress')) {
+        $('#bulk-progress').textContent = `${done} of ${list.length}`;
+        $('#bulk-bar').style.width = `${Math.round((done / list.length) * 100)}%`;
+      }
+    }
+  };
+  const ok = await attempt(async () => {
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    return true;
+  });
+  if (!ok || !$('#bulk-progress')) return close();
+  const zip = async () => {
+    const blob = makeZip(
+        await Promise.all(
+          files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })),
+        ),
+      ),
+      url = URL.createObjectURL(blob),
+      link = document.createElement('a');
+    link.href = url;
+    link.download = `${fileNames([`Moments - ${album} - ${view}`])[0].replace(/\.jpg$/, '')}.zip`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    close();
+    toast(`${count(files.length, 'photo')} downloaded`);
+  };
+  // Phones can save straight to the photo library through the share sheet. Sharing needs
+  // a fresh tap, so ask for one once the photos are ready.
+  if (onPhone() && navigator.canShare?.({ files })) {
+    modal(
+      `<div class="eyebrow">${esc(view.toUpperCase())}</div><h2>${count(files.length, 'photo')} ready</h2><p>Choose <strong>Save Image${files.length === 1 ? '' : 's'}</strong> to put ${files.length === 1 ? 'it' : 'them'} in your photo library.</p><button class="primary" id="bulk-save">${icon('save')}Save to phone</button><div class="alternate"><button class="text-button" id="bulk-zip">Download as a .zip instead</button></div>`,
+      'bulk-dialog',
+    );
+    $('#bulk-zip').onclick = () => attempt(zip);
+    $('#bulk-save').onclick = async () => {
+      try {
+        await navigator.share({ files });
+        close();
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          console.error('Sharing failed', error);
+          toast('Your phone could not save them all at once. Try the .zip instead.');
+        }
+      }
+    };
+    return;
+  }
+  await attempt(zip);
+}
+
 // ---------- Start ----------
 const resetFilters = () => {
   filters = noFilters();
@@ -889,6 +959,7 @@ const actions = {
   qr: () => (state.me ? $('#qr').click() : welcome()),
   transfers: toggleTransfers,
   clear: resetFilters,
+  'download-all': downloadAll,
   'share-ready': () => setShared(readyToShare(), true),
   'review-ready': () => {
     filters = { ...noFilters(), status: 'ready' };

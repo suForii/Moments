@@ -175,6 +175,14 @@ The top-bar bell is an upload/delivery transfer icon. Clicking it toggles a non-
 
 Acceptance: the icon toggles the card without navigation; both views list the selected album's photos; outside click and Escape close it; selecting files opens the queue; local-read completion updates the album and progress; the empty state offers guidance; real uploads never show a simulated successful delivery.
 
+### Download all
+
+**Photos of me** and **Event photos** have a **Download all** button for everything in the current view (filters apply).
+
+- On a phone it gathers the photos, then a **Save to phone** button opens the share sheet, where **Save Images** puts them in the photo library. A .zip is offered as a fallback.
+- On a computer it downloads one .zip (`dist/zip.js`, stored without recompressing, since the photos are already JPEGs).
+- Files are the stored copies, so location and other hidden metadata are already removed.
+
 ### Photo Sharing and Download
 Clicking a photo's share control opens a centered floating dialog for Moments friends, Instagram, TikTok, Facebook, X, and copying the image link.
 

@@ -105,7 +105,8 @@ try {
   await shot('album');
 
   log('Tap a photo: full-screen viewer with every action, including delete');
-  await click('.photo[data-photo]');
+  // Open a face photo; the skyline is kept for the event photos step.
+  await click('.photo[data-photo]:last-child');
   await until(() => document.querySelector('.preview-image')?.naturalWidth > 0);
   const actions = await page.$$eval('[data-light]', (b) => b.map((x) => x.dataset.light));
   assert.deepEqual(
@@ -128,6 +129,23 @@ try {
   assert.match(await page.$eval('.empty', (e) => e.innerText), /photos of you|face matching/i);
   await click('.bottom-bar [data-tab=event]');
   await until(() => /No event photos/.test(document.querySelector('.empty')?.innerText || ''));
+
+  log('Download all on a phone saves through the share sheet');
+  await click('.bottom-bar [data-tab=mine]');
+  await click('[data-action=share-ready]');
+  await until(() => !document.querySelector('.share-banner'));
+  await page.evaluate(() => {
+    navigator.canShare = (data) => data.files?.every((f) => f instanceof File);
+    navigator.share = async (data) =>
+      (window.shared = data.files.map((f) => [f.name, f.type, f.size > 1000]));
+  });
+  await click('.bottom-bar [data-tab=event]');
+  await click('[data-action=download-all]');
+  await page.waitForSelector('#bulk-save', { timeout: 60000 });
+  await shot('save-all');
+  await click('#bulk-save');
+  await until(() => window.shared);
+  assert.deepEqual(await page.evaluate(() => window.shared), [['sky.jpg', 'image/jpeg', true]]);
   await click('.bottom-bar [data-action=albums]');
   await until(() => !document.querySelector('.sidebar').classList.contains('hidden'));
   assert.match(await page.$eval('.sidebar', (e) => e.innerText), /Beach day/);

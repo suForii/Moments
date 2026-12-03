@@ -1,6 +1,7 @@
 // Full run in Chrome: node tests/e2e.mjs <folder with f12.jpg and f47.jpg, one clear face each>
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 
@@ -156,6 +157,28 @@ try {
   assert.match(await text(bob, '#photos'), /up12/);
   await bob.screenshot({ path: `${dir}/bob.png` });
   assert.ok(!(await bob.$('[data-photo-action=delete]')), 'Bob cannot delete it');
+  const zips = `${dir}/zips`;
+  rmSync(zips, { recursive: true, force: true });
+  mkdirSync(zips);
+  await (
+    await browser.target().createCDPSession()
+  ).send('Browser.setDownloadBehavior', {
+    behavior: 'allow',
+    downloadPath: zips,
+    browserContextId: bob.browserContext().id,
+  });
+  await click(bob, '[data-action=download-all]');
+  await until(bob, () => /downloaded/.test(document.querySelector('#toast').innerText));
+  let zip;
+  for (let i = 0; i < 50 && !zip; i++) {
+    zip = readdirSync(zips).find((f) => f.endsWith('.zip'));
+    if (!zip) await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.match(zip, /^Moments - Test -b-Party-b- - Photos of me\.zip$/);
+  assert.match(
+    execFileSync('unzip', ['-l', `${zips}/${zip}`]).toString(),
+    /up12\.jpg[\s\S]*1 file/,
+  );
   await click(bob, '.photo');
   await until(bob, () => document.querySelector('.preview-image')?.naturalWidth > 0);
   await bob.keyboard.press('Escape');
