@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDb } from '../tools/local-db.mjs';
 
 const { db, as, rpc, addUser } = await createDb();
-const face = (axis, off = 0) => Array.from({ length: 1024 }, (_, i) => (i === axis ? 20 + off : 0));
+const face = (axis, off = 0) => Array.from({ length: 128 }, (_, i) => (i === axis ? 20 + off : 0));
 const selfies = (axis) => [face(axis), face(axis, 1), face(axis, -1)];
 const privacy = (u, f, m) =>
   rpc(u, 'set_privacy', { p_use_face: f, p_match_uploads: m, p_version: 'v1' });
@@ -67,7 +67,11 @@ test('selfies need consent, and links are single use and expire', async () => {
   const send = (faces) => rpc(null, 'submit_enrollment', { p_token: token, p_faces: faces });
   await assert.rejects(send(selfies(1).slice(1)), /three/);
   await assert.rejects(send([[1], [1], [1]]), /Invalid face/);
-  await assert.rejects(send([face(1), face(1), face(900)]), /same person/);
+  const blank = Array(128).fill(0);
+  await assert.rejects(send([blank, blank, blank]), /Invalid face/);
+  const old = Array.from({ length: 1024 }, () => 0.1);
+  await assert.rejects(send([old, old, old]), /Invalid face/);
+  await assert.rejects(send([face(1), face(1), face(90)]), /same person/);
   assert.equal(await rpc(null, 'enrollment_status', { p_token: token }), 'waiting');
   await send(selfies(1));
   assert.equal(await rpc(null, 'enrollment_status', { p_token: token }), 'completed');
@@ -89,7 +93,7 @@ test('matching delivers privately, and only with the uploader consent', async ()
   await assert.rejects(match(bob, id, [face(1)]), /not allowed/);
   assert.deepEqual(await album(bob, ev), []);
 
-  await match(ann, id, [face(1, 0.5), face(500)]);
+  await match(ann, id, [face(1, 0.5), face(50)]);
   const [mine] = await album(ann, ev);
   assert.equal(mine.status, 'delivered');
   assert.equal(mine.unsolved, true);
@@ -123,16 +127,16 @@ test('matching delivers privately, and only with the uploader consent', async ()
 
 test('new selfies trigger a rescan; withdrawing consent deletes signatures', async () => {
   await privacy(eve, true, false);
-  await enroll(eve, 500);
+  await enroll(eve, 50);
   const [todo] = await rpc(ann, 'photos_to_scan', { p_event: ev });
-  await match(ann, todo.id, [face(1), face(500)]);
+  await match(ann, todo.id, [face(1), face(50)]);
   assert.equal((await album(eve, ev)).length, 1);
 
   await privacy(eve, false, false);
   const { rows } = await db.query('select 1 from public.face_signatures where user_id = $1', [eve]);
   assert.equal(rows.length, 0);
   const id = await addPhoto(ann, ev);
-  await match(ann, id, [face(500)]);
+  await match(ann, id, [face(50)]);
   assert.equal((await album(eve, ev)).length, 1, 'no new deliveries after withdrawal');
   const log = await db.query('select use_face from public.consent_log where user_id = $1', [eve]);
   assert.deepEqual(
@@ -144,9 +148,9 @@ test('new selfies trigger a rescan; withdrawing consent deletes signatures', asy
 test('people outside the album are never matched', async () => {
   const out = await addUser('out@test', 'Out');
   await privacy(out, true, false);
-  await enroll(out, 700);
+  await enroll(out, 70);
   const id = await addPhoto(ann, ev);
-  await match(ann, id, [face(700)]);
+  await match(ann, id, [face(70)]);
   assert.equal((await album(ann, ev)).find((p) => p.id === id).status, 'no_match');
 });
 
@@ -208,4 +212,47 @@ test('deleting an account erases everything and keeps the album for others', asy
     0,
   );
   assert.equal((await rpc(bob, 'my_events'))[0].owner, true);
+});
+
+test('closed-test log keeps the nearest distance for every face, matched or not', async () => {
+  const t = await createDb();
+  const a = await t.addUser('a@test', 'A');
+  const b = await t.addUser('b@test', 'B');
+  const e = await t.rpc(a, 'create_event', {
+    p_name: 'Log',
+    p_date: '2026-11-25',
+    p_location: 'x',
+  });
+  await t.rpc(b, 'join_event', { p_code: (await t.rpc(a, 'my_events'))[0].code });
+  for (const [u, axis] of [
+    [a, 1],
+    [b, 2],
+  ]) {
+    await t.rpc(u, 'set_privacy', { p_use_face: true, p_match_uploads: true, p_version: 'v1' });
+    await t.rpc(null, 'submit_enrollment', {
+      p_token: await t.rpc(u, 'create_enrollment'),
+      p_faces: selfies(axis),
+    });
+  }
+  const id = crypto.randomUUID();
+  await t.rpc(a, 'add_photo', {
+    p_id: id,
+    p_event: e,
+    p_name: 'a.jpg',
+    p_taken_on: '2026-11-25',
+    p_location: 'Here',
+  });
+  await t.rpc(a, 'match_faces', { p_photo: id, p_faces: [face(2), face(50)] });
+  const { rows } = await t.db.query(
+    'select face, nearest_user, distance > 0.637 far from private.match_log where photo_id = $1 order by face',
+    [id],
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.face, r.nearest_user, r.far]),
+    [
+      [1, b, false],
+      [2, rows[1].nearest_user, true],
+    ],
+  );
+  assert.ok([a, b].includes(rows[1].nearest_user));
 });

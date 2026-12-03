@@ -181,15 +181,16 @@ Moments friends use a distinct product color because they refer to relationships
 | --- | --- |
 | Website | HTML, CSS and native JavaScript modules in `dist/`, no build step |
 | Accounts, database, photo storage | Supabase (Postgres + pgvector) |
-| Face detection and signatures | `@vladmandic/human` in the browser (MIT) |
+| Face detection | `@vladmandic/human` in the browser (MIT) |
+| Face signatures | SFace from OpenCV (Apache-2.0), half-size, run with `onnxruntime-web` (MIT) |
 | Photo date and location | `exifr` in the browser (MIT) |
 | QR codes | Bundled QR Code Generator (MIT); browser BarcodeDetector for reading |
 | Fonts | DM Sans and Manrope, self-hosted (OFL) |
-| Hosting | Static; Cloudflare Pages planned (`dist/_headers` sets security headers) |
+| Hosting | Static on Cloudflare Pages (`dist/_headers` sets security headers) |
 
 ## 6. Backend
 
-The whole backend is `supabase/migrations/0001_init.sql`. Clients cannot read tables directly; every call is a checked SQL function, and `dist/services.js` is the only file that calls them. Photo files are private and readable only by the uploader and the people they were delivered to.
+The backend is the SQL files in `supabase/migrations/`, run in order. Clients cannot read tables directly; every call is a checked SQL function, and `dist/services.js` is the only file that calls them. Photo files are private and readable only by the uploader and the people they were delivered to.
 
 ## 7. Testing
 

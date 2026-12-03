@@ -1,5 +1,5 @@
 // In-process Postgres with just enough of Supabase (auth, storage, roles) to run the migration.
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { vector } from '@electric-sql/pglite-pgvector';
 
@@ -22,9 +22,10 @@ export async function createDb() {
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant execute on functions to anon, authenticated;
   `);
-  await db.exec(
-    await readFile(new URL('../supabase/migrations/0001_init.sql', import.meta.url), 'utf8'),
-  );
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  for (const file of (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort()) {
+    await db.exec(await readFile(new URL(file, dir), 'utf8'));
+  }
   // Run SQL the way the API would: as anon, or as a logged-in user.
   const as = (uid, sql, params) =>
     db.transaction(async (tx) => {
