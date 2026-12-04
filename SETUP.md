@@ -30,5 +30,9 @@ a stranger came out 0.636 from a member while real matches were all 0.56 or clos
 Lower is stricter. Re-checking a photo replaces its matches, so tightening takes effect
 the next time each uploader opens the album.
 
+Photos are checked on the uploader's device. While Moments is open there, it checks the
+uploader's photos in every album every 30 seconds, so someone who joins gets existing photos
+of them once each uploader has Moments open. Matching on a server would remove that wait.
+
 `private.match_log` (from `0002_match_log.sql`) records the nearest distance for every
 face found, for tuning during closed tests. It stores no face data. Drop it before launch.

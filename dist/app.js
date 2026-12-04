@@ -143,20 +143,30 @@ let scanning = false;
 /** Looks for people in my photos that are new, or whose album changed since the last check. */
 let checking = null, // { done, total } while photos are being checked on this device
   wakeLock = null;
+/**
+ * Checks my photos for people, in every album I am in: new uploads, and photos whose album
+ * changed (someone joined or added selfies) since the last check. The open album goes first.
+ * This runs on the uploader's device, so new members get photos while uploaders have
+ * Moments open; matching on a server would remove that wait.
+ */
+const failedChecks = new Set(); // photos that could not be checked; retried after a reload
 async function scanAlbum() {
-  if (scanning || !active || !state.me?.matchUploads) return;
+  if (scanning || !state.me?.matchUploads) return;
   scanning = true;
-  const album = active;
+  let again = false;
   try {
-    const pending = await api.matching.pending(album);
-    if (pending.length) {
-      checking = { done: 0, total: pending.length };
-      // Phones pause pages whose screen goes dark, so keep it on while checking.
-      wakeLock = await navigator.wakeLock?.request('screen').catch(() => null);
-      render();
-    }
-    for (const photo of pending) {
-      if (active !== album || !state.me?.matchUploads) break;
+    const albums = [active, ...state.events.map((e) => e.id).filter((id) => id !== active)];
+    const work = [];
+    for (const album of albums.filter(Boolean))
+      for (const photo of await api.matching.pending(album))
+        if (!failedChecks.has(photo.id)) work.push([album, photo]);
+    if (!work.length) return;
+    checking = { done: 0, total: work.length };
+    // Phones pause pages whose screen goes dark, so keep it on while checking.
+    wakeLock = await navigator.wakeLock?.request('screen').catch(() => null);
+    render();
+    for (const [album, photo] of work) {
+      if (!state.me?.matchUploads) break;
       try {
         const faces = await findFaces(await api.photos.blob(photo));
         await api.matching.submit(
@@ -166,11 +176,14 @@ async function scanAlbum() {
         );
       } catch (error) {
         console.error('Matching failed', error);
+        failedChecks.add(photo.id);
         toast('Some photos could not be checked for people. We will try again later.');
       }
-      if (checking) checking.done++;
-      await refresh();
+      checking.done++;
+      if (album === active) await refresh();
+      else render();
     }
+    again = true;
   } catch (error) {
     console.error('Matching failed', error);
   } finally {
@@ -179,10 +192,11 @@ async function scanAlbum() {
       checking = null;
       wakeLock?.release().catch(() => {});
       wakeLock = null;
-      render();
+      await refresh().catch(() => {});
     }
   }
-  if (active !== album) scanAlbum();
+  // Someone may have joined while this ran.
+  if (again) scanAlbum();
 }
 
 // ---------- Main view ----------
@@ -318,7 +332,7 @@ function emptyText(total) {
   if (tab === 'event')
     return 'No event photos yet.<br>Photos with no people in them, like the venue or the food,<br>appear here when the person who took them shares them.';
   return state.me.useFace && state.me.hasSelfies
-    ? 'No photos of you yet.<br>They appear here when someone uploads one.'
+    ? 'No photos of you yet.<br>Photos already in the album arrive as the people<br>who took them open Moments; new ones arrive as they are added.'
     : 'To find photos of you, turn on face matching<br>and add your selfies in account settings.';
 }
 function render() {
@@ -650,7 +664,7 @@ async function joinAlbum({ code, name, joined }) {
   $('#join-search').value = '';
   $('#join-results').innerHTML = '';
   await openAlbum(id);
-  if (!joined) toast('You joined ' + name);
+  if (!joined) toast(`You joined ${name}. Photos of you arrive as members open Moments.`);
 }
 /** Invite links look like /?join=CODE. Joining still needs a click. */
 async function openIncomingInvite() {
@@ -1076,7 +1090,15 @@ document.addEventListener('keydown', (e) => {
 });
 // Pick up deliveries and new members without a reload.
 const idle = () => state.me && !document.hidden && !$('.overlay');
-setInterval(() => idle() && refresh().catch(() => {}), 30000);
+// Every 30 seconds, also check my photos for people who joined my albums since.
+setInterval(
+  () =>
+    idle() &&
+    refresh()
+      .then(scanAlbum)
+      .catch(() => {}),
+  30000,
+);
 document.addEventListener('visibilitychange', () => {
   if (idle())
     refresh()

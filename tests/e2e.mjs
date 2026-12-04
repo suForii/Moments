@@ -143,8 +143,8 @@ try {
   await until(bob, () => document.querySelector('h1')?.innerText === 'Test <b>Party</b>');
   await until(bob, () => !document.querySelector('.overlay'));
 
-  log('Ann comes back: her photos are rescanned and only the right one is delivered');
-  await ann.reload();
+  log("Without reloading, Ann's open app re-checks for Bob; only the right photo is delivered");
+  // Ann's page has stayed open the whole time: the 30-second check must pick up Bob.
   await until(ann, () =>
     [...document.querySelectorAll('.photo .status')].some((s) => s.title.startsWith('Matched')),
   );
@@ -192,7 +192,8 @@ try {
   await ann.select('[data-filter=status]', 'no_match');
   assert.equal((await ann.$$('.photo')).length, 1);
   await click(ann, '[data-action=clear]');
-  await click(ann, '#transfer-trigger');
+  // The panel may still be open from the uploads, since Ann never reloaded.
+  if (await ann.$eval('#transfer-popover', (p) => p.hidden)) await click(ann, '#transfer-trigger');
   await click(ann, '[data-transfer-tab=delivery]');
   assert.match(await text(ann, '#transfer-popover'), /Delivered to Bob/);
   await ann.screenshot({ path: `${dir}/ann.png` });
