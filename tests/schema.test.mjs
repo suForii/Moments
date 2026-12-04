@@ -24,6 +24,8 @@ const addPhoto = async (u, ev) => {
   return id;
 };
 const album = (u, ev) => rpc(u, 'album_photos', { p_event: ev });
+// "Photos of me": members see every photo, but only these were delivered to them.
+const ofMe = async (u, ev) => (await album(u, ev)).filter((p) => p.deliveredToMe);
 const match = (u, id, faces) => rpc(u, 'match_faces', { p_photo: id, p_faces: faces });
 
 const ann = await addUser('ann@test', 'Ann');
@@ -91,7 +93,7 @@ test('matching delivers privately, and only with the uploader consent', async ()
   await privacy(ann, false, true);
   assert.equal((await rpc(ann, 'photos_to_scan', { p_event: ev })).length, 1);
   await assert.rejects(match(bob, id, [face(1)]), /not allowed/);
-  assert.deepEqual(await album(bob, ev), []);
+  assert.deepEqual(await ofMe(bob, ev), []);
 
   await match(ann, id, [face(1, 0.5), face(50)]);
   const [mine] = await album(ann, ev);
@@ -101,14 +103,15 @@ test('matching delivers privately, and only with the uploader consent', async ()
     mine.people.map((p) => p.name),
     ['Bob'],
   );
-  const [got] = await album(bob, ev);
+  const [got] = await ofMe(bob, ev);
   assert.equal(got.deliveredToMe, true);
   assert.equal(got.mine, false);
   assert.deepEqual(got.people, []);
   assert.deepEqual(await rpc(ann, 'photos_to_scan', { p_event: ev }), []);
 
   await rpc(eve, 'join_event', { p_code: code });
-  assert.deepEqual(await album(eve, ev), [], 'a member with no delivery sees nothing');
+  assert.deepEqual(await ofMe(eve, ev), [], 'not delivered to a member who is not in it');
+  assert.equal((await album(eve, ev)).length, 1, 'but every member sees the album photo');
   await assert.rejects(rpc(bob, 'delete_photo', { p_id: id }), /only delete your own/);
 
   const file = `${ev}/${ann}/${id}.jpg`;
@@ -116,7 +119,8 @@ test('matching delivers privately, and only with the uploader consent', async ()
   const read = (u) => as(u, `select * from storage.objects where name = $1`, [file]);
   assert.equal((await read(ann)).length, 1);
   assert.equal((await read(bob)).length, 1);
-  assert.equal((await read(eve)).length, 0);
+  assert.equal((await read(eve)).length, 1, 'members can open album photos');
+  assert.equal((await read(null)).length, 0);
   assert.equal((await as(bob, `delete from storage.objects returning 1`)).length, 0);
   for (const bad of [`${ev}/${ann}/${crypto.randomUUID()}.jpg`, `${ev}/${bob}/x.jpg`])
     await assert.rejects(
@@ -130,14 +134,14 @@ test('new selfies trigger a rescan; withdrawing consent deletes signatures', asy
   await enroll(eve, 50);
   const [todo] = await rpc(ann, 'photos_to_scan', { p_event: ev });
   await match(ann, todo.id, [face(1), face(50)]);
-  assert.equal((await album(eve, ev)).length, 1);
+  assert.equal((await ofMe(eve, ev)).length, 1);
 
   await privacy(eve, false, false);
   const { rows } = await db.query('select 1 from public.face_signatures where user_id = $1', [eve]);
   assert.equal(rows.length, 0);
   const id = await addPhoto(ann, ev);
   await match(ann, id, [face(50)]);
-  assert.equal((await album(eve, ev)).length, 1, 'no new deliveries after withdrawal');
+  assert.equal((await ofMe(eve, ev)).length, 1, 'no new deliveries after withdrawal');
   const log = await db.query('select use_face from public.consent_log where user_id = $1', [eve]);
   assert.deepEqual(
     log.rows.map((r) => r.use_face),
@@ -257,16 +261,21 @@ test('closed-test log keeps the nearest distance for every face, matched or not'
   assert.ok([a, b].includes(rows[1].nearest_user));
 });
 
-test('event photos: only no-face photos, only by choice, only for album members', async () => {
+test('everyone in an album sees every photo; only the uploader sees who is in it', async () => {
   const t = await createDb();
   const [a, b, out] = [
-    await t.addUser('ea@test', 'A'),
-    await t.addUser('eb@test', 'B'),
-    await t.addUser('eo@test', 'Out'),
+    await t.addUser('oa@test', 'A'),
+    await t.addUser('ob@test', 'B'),
+    await t.addUser('oo@test', 'Out'),
   ];
   const e = await t.rpc(a, 'create_event', { p_name: 'Ev', p_date: '2026-11-25', p_location: 'x' });
   await t.rpc(b, 'join_event', { p_code: (await t.rpc(a, 'my_events'))[0].code });
   await t.rpc(a, 'set_privacy', { p_use_face: false, p_match_uploads: true, p_version: 'v1' });
+  await t.rpc(b, 'set_privacy', { p_use_face: true, p_match_uploads: false, p_version: 'v1' });
+  await t.rpc(null, 'submit_enrollment', {
+    p_token: await t.rpc(b, 'create_enrollment'),
+    p_faces: selfies(1),
+  });
   const add = async () => {
     const id = crypto.randomUUID();
     await t.rpc(a, 'add_photo', {
@@ -278,48 +287,41 @@ test('event photos: only no-face photos, only by choice, only for album members'
     });
     return id;
   };
-  const [sky, crowd, unchecked] = [await add(), await add(), await add()];
-  await t.rpc(a, 'match_faces', { p_photo: sky, p_faces: [] });
+  const [withB, crowd, unchecked] = [await add(), await add(), await add()];
+  await t.rpc(a, 'match_faces', { p_photo: withB, p_faces: [face(1)] });
   await t.rpc(a, 'match_faces', { p_photo: crowd, p_faces: [face(5)] });
   const view = async (u) =>
     Object.fromEntries((await t.rpc(u, 'album_photos', { p_event: e })).map((p) => [p.id, p]));
 
-  // Nothing is shared until the uploader says so; only the no-face photo is suggested.
-  let mine = await view(a);
-  assert.deepEqual(
-    [sky, crowd, unchecked].map((id) => mine[id].readyToShare),
-    [true, false, false],
-  );
-  assert.deepEqual(Object.keys(await view(b)), []);
-
-  // Photos with faces, or not checked yet, cannot be shared; someone else's cannot either.
-  assert.equal(
-    await t.rpc(a, 'share_photos', { p_ids: [sky, crowd, unchecked], p_shared: true }),
-    1,
-  );
-  assert.equal(await t.rpc(b, 'share_photos', { p_ids: [crowd], p_shared: true }), 0);
   const seen = await view(b);
-  assert.deepEqual(Object.keys(seen), [sky]);
-  assert.equal(seen[sky].sharedBy, 'A');
-  assert.equal((await view(a))[sky].readyToShare, false);
+  assert.deepEqual(Object.keys(seen).sort(), [withB, crowd, unchecked].sort());
+  assert.deepEqual(
+    [withB, crowd, unchecked].map((id) => seen[id].deliveredToMe),
+    [true, false, false],
+    'Photos of me is only the ones B is in',
+  );
+  assert.equal(seen[withB].uploadedBy, 'A');
+  assert.deepEqual(seen[withB].people, [], 'only the uploader sees who was found');
+  assert.deepEqual((await view(a))[withB].people, [{ id: b, name: 'B' }]);
+  assert.equal((await t.rpc(b, 'my_events'))[0].photos, 3);
 
-  // Members can open the shared file; people outside the album cannot.
-  const file = `${e}/${a}/${sky}.jpg`;
+  // Members can open every photo file; people outside the album cannot.
   const canRead = async (u, name) =>
     (await t.as(u, 'select private.can_read_file($1) ok', [name]))[0].ok;
-  assert.equal(await canRead(b, file), true);
-  assert.equal(await canRead(out, file), false);
-  assert.equal(await canRead(b, `${e}/${a}/${crowd}.jpg`), false);
+  for (const id of [withB, crowd, unchecked]) {
+    assert.equal(await canRead(b, `${e}/${a}/${id}.jpg`), true);
+    assert.equal(await canRead(out, `${e}/${a}/${id}_t.jpg`), false);
+  }
   await assert.rejects(t.rpc(out, 'album_photos', { p_event: e }), /not a member/);
+  await assert.rejects(
+    t.rpc(b, 'delete_photo', { p_id: crowd }),
+    /only delete your own/,
+    'members can see but not delete',
+  );
 
-  // A rescan that finds a face stops sharing; unsharing hides it again.
-  await t.rpc(a, 'match_faces', { p_photo: sky, p_faces: [face(6)] });
-  assert.deepEqual(Object.keys(await view(b)), []);
-  await t.rpc(a, 'match_faces', { p_photo: sky, p_faces: [] });
-  await t.rpc(a, 'share_photos', { p_ids: [sky], p_shared: true });
-  assert.equal(await t.rpc(a, 'share_photos', { p_ids: [sky], p_shared: false }), 1);
-  assert.deepEqual(Object.keys(await view(b)), []);
-  assert.equal(await canRead(b, file), false);
+  // Leaving the album ends access.
+  await t.rpc(b, 'leave_event', { p_event: e });
+  assert.equal(await canRead(b, `${e}/${a}/${crowd}.jpg`), false);
 });
 
 test('a re-check takes back a match that is no longer close enough', async () => {
@@ -341,7 +343,10 @@ test('a re-check takes back a match that is no longer close enough', async () =>
     p_taken_on: '2026-11-25',
     p_location: 'Here',
   });
-  const seen = async () => (await t.rpc(b, 'album_photos', { p_event: e })).map((p) => p.id);
+  const seen = async () =>
+    (await t.rpc(b, 'album_photos', { p_event: e }))
+      .filter((p) => p.deliveredToMe)
+      .map((p) => p.id);
   // A face halfway between B and someone else: cosine distance 1 - cos(60°) = 0.5 matches.
   const near = Array.from({ length: 128 }, (_, i) => (i === 1 ? 1 : i === 2 ? Math.sqrt(3) : 0));
   // Cosine distance 1 - 0.4 = 0.6: inside the old 0.637 cutoff, outside the new 0.58 one.
@@ -403,7 +408,10 @@ test('possible matches wait for the uploader, who can only confirm suggested peo
       p_faces: [maybe, face(60)],
       p_boxes: [box, [2, 0, 0, 0]],
     });
-  const seen = async (u) => (await t.rpc(u, 'album_photos', { p_event: e })).map((p) => p.id);
+  const seen = async (u) =>
+    (await t.rpc(u, 'album_photos', { p_event: e }))
+      .filter((p) => p.deliveredToMe)
+      .map((p) => p.id);
   const mine = async () => (await t.rpc(a, 'album_photos', { p_event: e }))[0];
 
   await check();

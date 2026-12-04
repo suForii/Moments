@@ -94,7 +94,7 @@ export function mountTransfers() {
           )
           .join('')
       : `<div class="transfer-empty">${glyph('upload')}<strong>No transfers yet</strong><p>Add photos to this album to see their progress here.</p></div>`
-  }</div><footer class="transfer-footer">${glyph('lock')}<span>Photos go only to the people found in them.</span></footer>`;
+  }</div><footer class="transfer-footer">${glyph('lock')}<span>Everyone in the album can see these photos.</span></footer>`;
   host.querySelector('#transfer-close').onclick = () => setOpen(false, true);
   host.querySelectorAll('[data-transfer-tab]').forEach(
     (b) =>

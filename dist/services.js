@@ -130,8 +130,6 @@ export const api = {
         throw error;
       }
     },
-    /** Shares no-people photos with the whole album, or stops sharing them. */
-    setShared: (ids, shared) => rpc('share_photos', { p_ids: ids, p_shared: shared }),
     async remove(photo) {
       await unwrap(bucket().remove([`${photo.path}.jpg`, `${photo.path}_t.jpg`]));
       await rpc('delete_photo', { p_id: photo.id });
