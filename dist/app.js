@@ -267,7 +267,7 @@ function photoCard(p) {
   const albumButton = !p.mine
     ? ''
     : p.readyToShare
-      ? `<button data-photo-action="publish" data-id="${p.id}" title="Share with everyone in the album">${icon('people')}</button>`
+      ? `<button data-photo-action="publish" data-id="${p.id}" title="Share in Event photos">${icon('people')}</button>`
       : p.shared
         ? `<button data-photo-action="unpublish" data-id="${p.id}" title="Stop sharing with the album">${icon('lock')}</button>`
         : '';
@@ -814,7 +814,7 @@ const setShared = (photos, shared) =>
     );
     await refresh();
     toast(
-      shared ? `${count(changed, 'photo')} shared with the album` : 'Removed from event photos',
+      shared ? `${count(changed, 'photo')} shared in Event photos` : 'Removed from event photos',
     );
   });
 const photoActions = {
@@ -876,7 +876,7 @@ async function openPhoto(id) {
   const button = (key, glyph, label) =>
     `<button class="outline" data-light="${key}">${icon(glyph)}<span>${label}</span></button>`;
   const album = p.readyToShare
-    ? button('album', 'people', 'Share with album')
+    ? button('album', 'people', 'Share in Event photos')
     : p.mine && p.shared
       ? button('album', 'lock', 'Stop sharing')
       : '';
