@@ -149,6 +149,10 @@ try {
     [...document.querySelectorAll('.photo .status')].some((s) => s.title.startsWith('Matched')),
   );
   await bob.reload();
+  await bob.waitForSelector('.album-card');
+  assert.ok(!(await bob.$('.tabs')), 'people land on the albums home, not inside an album');
+  assert.match(await text(bob, '.album-card'), /Test <b>Party<\/b>/);
+  await click(bob, '.album-card');
   await until(bob, () => document.querySelector('.tabs'));
   assert.equal((await bob.$$('.photo')).length, 0, 'Bob has no uploads');
   await click(bob, '[data-tab=ofme]');
@@ -209,6 +213,7 @@ try {
     );
   }
   await bob.reload();
+  await click(bob, '.album-card'); // people land on the albums home
   await until(bob, () => document.querySelector('.tabs'));
   await click(bob, '[data-tab=ofme]');
   assert.equal((await bob.$$('.photo')).length, 0, 'deleted for Bob too');
@@ -233,6 +238,7 @@ try {
   await until(ann, () => document.querySelector('.share-banner'));
   assert.match(await text(ann, '.photo-tag'), /Ready to share/);
   await bob.reload();
+  await click(bob, '.album-card'); // people land on the albums home
   await until(bob, () => document.querySelector('.tabs'));
   await click(bob, '[data-tab=event]');
   assert.equal((await bob.$$('.photo')).length, 0, 'nothing is shared until Ann says so');
@@ -242,6 +248,7 @@ try {
     () => document.querySelector('.photo-tag.shared') && !document.querySelector('.share-banner'),
   );
   await bob.reload();
+  await click(bob, '.album-card'); // people land on the albums home
   await until(bob, () => document.querySelector('.tabs'));
   await click(bob, '[data-tab=event]');
   await until(bob, () => document.querySelector('.photo img')?.naturalWidth > 0);
@@ -252,6 +259,7 @@ try {
   await click(ann, '[data-photo-action=unpublish]');
   await until(ann, () => !document.querySelector('.photo-tag.shared'));
   await bob.reload();
+  await click(bob, '.album-card'); // people land on the albums home
   await until(bob, () => document.querySelector('.tabs'));
   await click(bob, '[data-tab=event]');
   assert.equal((await bob.$$('.photo')).length, 0, 'unsharing hides it again');

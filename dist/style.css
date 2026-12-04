@@ -2120,3 +2120,90 @@ p {
     width: auto;
   }
 }
+
+/* ---------- Albums home ---------- */
+.crumb-home {
+  color: inherit;
+  font: inherit;
+}
+.crumb-home:hover {
+  color: var(--accent);
+}
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+  margin-top: 26px;
+}
+.album-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+.album-card:hover {
+  box-shadow: 0 10px 30px #0000000f;
+  transform: translateY(-2px);
+}
+.album-card img {
+  width: 100%;
+  aspect-ratio: 1.6;
+  object-fit: cover;
+}
+.album-card span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px 16px;
+}
+.album-card strong {
+  font: 700 17px Manrope;
+  color: #292b32;
+}
+.album-card small {
+  font-size: 12px;
+  color: #929095;
+}
+@media (max-width: 700px) {
+  .album-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .album-card {
+    border-radius: 14px;
+  }
+  .album-card span {
+    padding: 10px 12px 12px;
+  }
+  .album-card strong {
+    font-size: 15px;
+  }
+  .album-card small {
+    font-size: 11px;
+  }
+}
+
+.crumb.home-brand {
+  font: 800 22px Manrope;
+  color: #292b32;
+  letter-spacing: -0.5px;
+}
+.crumb.home-brand span {
+  color: var(--accent);
+}
+@media (max-width: 700px) {
+  .crumb.home-brand {
+    font-size: 20px;
+  }
+  .heading-actions [data-action='join-code'] {
+    font-size: 13px;
+    padding: 11px 13px;
+  }
+}

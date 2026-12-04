@@ -86,7 +86,7 @@ Each album has three photo views: **My uploads**, **Photos of me** and **Event p
 
 #### My uploads
 
-the default whenever the app opens, returns home, creates an album, or switches albums. 
+the default view when an album is opened, created, or switched to. When the app opens, people land on **Your albums**, a home screen with a card for every album plus **Create an event** and **Join with a code**; the Albums button (phone) and the logo or breadcrumb (computer) return there. 
 ##### Filter
 Photos can be filtered by **People**, **Time**, **Location**, and **Status**. 
 

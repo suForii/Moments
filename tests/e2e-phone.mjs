@@ -147,11 +147,21 @@ try {
   await until(() => window.shared);
   assert.deepEqual(await page.evaluate(() => window.shared), [['sky.jpg', 'image/jpeg', true]]);
   await click('.bottom-bar [data-action=albums]');
-  await until(() => !document.querySelector('.sidebar').classList.contains('hidden'));
-  assert.match(await page.$eval('.sidebar', (e) => e.innerText), /Beach day/);
+  await until(() => document.querySelector('.album-card'));
+  assert.match(await page.$eval('.album-grid', (e) => e.innerText), /Beach day/);
+  assert.ok(await noSideScroll(), 'albums home fits the screen');
   await shot('albums');
-  await click('[data-event]');
-  await until(() => document.querySelector('.sidebar').classList.contains('hidden'));
+  await click('.album-card');
+  await until(() => document.querySelector('h1')?.innerText === 'Beach day');
+
+  log('Reopening the app lands on the albums home');
+  await page.reload();
+  await page.waitForSelector('.album-card');
+  assert.ok(
+    await page.$eval('.bottom-bar [data-action=albums]', (b) => b.classList.contains('active')),
+  );
+  await click('.album-card');
+  await until(() => document.querySelector('h1')?.innerText === 'Beach day');
 
   log('Dialogs open as bottom sheets; home screen files are served');
   await click('[data-action=invite]');

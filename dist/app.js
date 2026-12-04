@@ -119,7 +119,8 @@ async function refresh() {
   if (!state.me) return;
   const number = ++loadNumber;
   const events = await api.events.list();
-  if (!events.some((e) => e.id === active)) active = events[0]?.id ?? null;
+  // No album open means the albums home screen, which is where people land.
+  if (!events.some((e) => e.id === active)) active = null;
   const album = active;
   const photos = album ? await api.photos.list(album) : [];
   // A newer refresh, album switch or logout wins over this one.
@@ -298,7 +299,18 @@ function sidebarView() {
     .join('');
   return `<aside id="event-sidebar" class="sidebar ${sidebar ? '' : 'hidden'}"><h2 class="brand">moments<span style="color:var(--accent)">.</span></h2><div id="event-tools"><div class="small">Make room for memories</div><button class="primary" data-action="create">${icon('plus')} Create an event</button><div class="searchbox">${icon('search')}<input id="join-search" placeholder="Join with a code" aria-label="Join with an invite code"><button class="qr-button" data-action="qr" title="Upload QR code" aria-label="Upload QR code">${icon('qr')}</button></div><div id="join-results"></div><div class="divider"></div></div><div class="small" style="display:flex;justify-content:space-between;margin:0 8px 15px">Your albums <span>${state.events.length}</span></div>${albums}</aside>`;
 }
+// The landing screen: every album as a card, plus create and join.
+function homeView() {
+  const cards = state.events
+    .map(
+      (e) =>
+        `<button class="album-card" data-event="${e.id}"><img src="${badge(e.name, 240)}" alt=""><span><strong>${esc(e.name)}</strong><small>${longDate(e.date)}${e.location ? ` · ${esc(e.location)}` : ''}</small><small>${count(e.photos, 'photo')} · ${count(e.members, 'person')}</small></span></button>`,
+    )
+    .join('');
+  return `<main class="main"><header class="topbar"><div class="crumb home-brand">moments<span>.</span></div><div class="top-actions">${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">WELCOME BACK${state.me.name ? `, ${esc(state.me.name.split(' ')[0].toUpperCase())}` : ''}</div><h1>Your albums</h1></div><div class="heading-actions"><button class="outline" data-action="join-code">${icon('search')} Join with a code</button><button class="primary" data-action="create">${icon('plus')} Create an event</button></div></div><div class="album-grid">${cards}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
+}
 function mainView(e) {
+  if (!e && state.me && state.events.length) return homeView();
   if (!e)
     return `<main class="main"><div class="content"><div class="empty">${state.me ? (innerWidth <= 700 ? 'You have no albums yet.<br>Tap + to create an event, or Albums to join one with a code.' : 'You have no albums yet.<br>Open the side panel to create an event or join one with a code.') : 'Log in to see your albums.'}</div></div></main>`;
   const all = viewPhotos(),
@@ -311,7 +323,7 @@ function mainView(e) {
     mine = tab === 'mine',
     ready = readyToShare(),
     reviews = toReview();
-  return `<main class="main"><header class="topbar"><div class="crumb">Your albums ${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div>${mine && reviews.length ? `<div class="share-banner review-banner">${icon('user')}<span>${reviews.length} possible match${reviews.length === 1 ? '' : 'es'} need${reviews.length === 1 ? 's' : ''} your OK. Moments thinks ${reviews.length === 1 ? 'a face looks' : 'some faces look'} like someone in the album but isn't sure.</span><div><button class="primary" data-action="review-matches">Review</button></div></div>` : ''}<div class="tabs">${tabs.map(([key, label]) => `<button data-tab="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('')}</div>${mine && ready.length ? `<div class="share-banner"><span>${icon('image')}<span>${count(ready.length, 'photo')} with no people in ${ready.length === 1 ? 'it' : 'them'} can go in <b>Event photos</b> for everyone in the album.</span></span><div><button class="text-button" data-action="review-ready">Review</button><button class="primary" data-action="share-ready">Share ${ready.length === 1 ? 'it' : 'all'}</button></div></div>` : ''}${checking ? `<div class="checking-banner" role="status">${icon('clock')}<span>Checking photos for people · ${Math.min(checking.done + 1, checking.total)} of ${checking.total}<small>Keep Moments open until this finishes.</small></span><i style="width:${Math.round((checking.done / checking.total) * 100)}%"></i></div>` : ''}<div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span>${tab !== 'mine' && photos.length ? `<button class="text-button download-all" data-action="download-all">${icon('save')}Download all</button>` : ''}</div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
+  return `<main class="main"><header class="topbar"><div class="crumb"><button class="crumb-home" data-action="home">Your albums</button>${icon('chevron')} <strong>${esc(e.name)}</strong></div><div class="top-actions"><div class="searchbox">${icon('search')}<input id="photo-search" placeholder="Search your moments" value="${esc(query)}" aria-label="Search photos"></div><div class="transfer-anchor"><button id="transfer-trigger" class="transfer-trigger" data-action="transfers" aria-label="Transfer activity" title="Upload & delivery activity" aria-expanded="false" aria-controls="transfer-popover">${icon('transfer')}<span id="transfer-badge" class="transfer-badge" hidden></span></button><section id="transfer-popover" class="transfer-popover" role="region" aria-label="Transfer activity" hidden></section></div>${avatar()}</div></header><div class="content"><div class="album-heading"><div><div class="eyebrow">A SHARED ALBUM · ${e.date.slice(0, 4)}</div><h1>${esc(e.name)}</h1></div><div class="heading-actions"><button class="outline" data-action="invite">${icon('share')} Invite people</button><button class="outline" data-action="manage">${icon('settings')} ${e.owner ? 'Manage' : 'Leave'}</button><button class="primary" data-action="upload">${icon('plus')} Add photos</button></div></div><div class="meta"><div class="members"><span>${e.members === 1 ? 'Just you so far' : `You + ${count(e.members - 1, 'person')}`}</span></div><div class="meta-info"><span>${icon('pin')}${esc(e.location)}</span><span>${icon('image')}${count(all.length, 'photo')}</span><span>${icon('lock')}Invite only</span></div></div>${mine && reviews.length ? `<div class="share-banner review-banner">${icon('user')}<span>${reviews.length} possible match${reviews.length === 1 ? '' : 'es'} need${reviews.length === 1 ? 's' : ''} your OK. Moments thinks ${reviews.length === 1 ? 'a face looks' : 'some faces look'} like someone in the album but isn't sure.</span><div><button class="primary" data-action="review-matches">Review</button></div></div>` : ''}<div class="tabs">${tabs.map(([key, label]) => `<button data-tab="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('')}</div>${mine && ready.length ? `<div class="share-banner"><span>${icon('image')}<span>${count(ready.length, 'photo')} with no people in ${ready.length === 1 ? 'it' : 'them'} can go in <b>Event photos</b> for everyone in the album.</span></span><div><button class="text-button" data-action="review-ready">Review</button><button class="primary" data-action="share-ready">Share ${ready.length === 1 ? 'it' : 'all'}</button></div></div>` : ''}${checking ? `<div class="checking-banner" role="status">${icon('clock')}<span>Checking photos for people · ${Math.min(checking.done + 1, checking.total)} of ${checking.total}<small>Keep Moments open until this finishes.</small></span><i style="width:${Math.round((checking.done / checking.total) * 100)}%"></i></div>` : ''}<div class="filters"><div class="filter-group">${mine ? select('person', 'People', [...people, ['unsolved', 'Unsolved']]) : ''}${select('time', 'Time', unique(all.map((p) => p.date)))}${select('location', 'Location', unique(all.map((p) => p.location)))}${mine ? select('status', 'Status', statusOptions) : ''}${Object.values(filters).some(Boolean) ? '<button data-action="clear" class="text-button" style="font-size:12px">Reset</button>' : ''}</div><div class="view-switch"><button class="${largeGrid ? '' : 'active'}" data-action="grid" title="Compact grid">${icon('grid')}</button><button class="${largeGrid ? 'active' : ''}" data-action="list" title="Large grid">${icon('list')}</button></div></div><div class="day">${longDate(e.date)}<span>${count(photos.length, 'moment')}</span>${tab !== 'mine' && photos.length ? `<button class="text-button download-all" data-action="download-all">${icon('save')}Download all</button>` : ''}</div><div class="grid ${largeGrid ? 'list-view' : ''}" id="photos">${photos.length ? photos.map(photoCard).join('') : `<div class="empty">${emptyText(all.length)}</div>`}</div><div class="footer-note">${icon('lock')}A little space for the moments that matter. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></div></div></main>`;
 }
 const tabs = [
   ['mine', 'My uploads'],
@@ -1015,15 +1027,23 @@ const setGrid = (large) => {
   render();
 };
 const actions = {
-  home: () => state.events[0] && attempt(() => openAlbum(state.events[0].id)),
+  home: () => {
+    active = null;
+    state.photos = [];
+    if (innerWidth <= 700) sidebar = false;
+    render();
+    scrollTo(0, 0);
+  },
+  'join-code': () => {
+    sidebar = true;
+    render();
+    $('#join-search')?.focus();
+  },
   sidebar: () => {
     sidebar = !sidebar;
     render();
   },
-  albums: () => {
-    sidebar = !sidebar || !currentEvent();
-    render();
-  },
+  albums: () => actions.home(),
   account: accountSettings,
   upload: () => $('#upload').click(),
   logout: () =>

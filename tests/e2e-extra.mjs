@@ -321,6 +321,7 @@ try {
     await check(`no sideways scrolling at ${w}px`, async () => {
       await ann.setViewport({ width: w, height: h });
       await ann.reload();
+      await click(ann, '.album-card'); // people land on the albums home
       await photos(ann, 2);
       await ann.screenshot({ path: `${dir}/w${w}.png` });
       const over = await ann.evaluate(

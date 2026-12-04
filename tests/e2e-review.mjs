@@ -129,6 +129,7 @@ try {
   await until(ann, () => document.querySelectorAll('.photo-tag.review').length === 2);
   assert.match(await text(ann, '.review-banner'), /2 possible matches need your OK/);
   await bob.reload();
+  await click(bob, '.album-card'); // people land on the albums home
   await until(bob, () => document.querySelector('.tabs'));
   await click(bob, '[data-tab=ofme]');
   assert.equal((await bob.$$('.photo')).length, 0, 'Bob sees nothing before Ann answers');
@@ -165,6 +166,7 @@ try {
   );
 
   await bob.reload();
+  await click(bob, '.album-card'); // people land on the albums home
   await until(bob, () => document.querySelector('.tabs'));
   await click(bob, '[data-tab=ofme]');
   await until(bob, () => document.querySelector('.photo img')?.naturalWidth > 0);
@@ -173,6 +175,7 @@ try {
 
   log('A re-check does not ask again or undo the answers');
   await ann.reload();
+  await click(ann, '.album-card'); // people land on the albums home
   await until(ann, () => document.querySelectorAll('.photo[data-photo] img').length === 2);
   await new Promise((r) => setTimeout(r, 3000));
   assert.equal((await ann.$$('.photo-tag.review')).length, 0);
