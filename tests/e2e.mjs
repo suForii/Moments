@@ -153,7 +153,10 @@ try {
   assert.ok(!(await bob.$('.tabs')), 'people land on the albums home, not inside an album');
   assert.match(await text(bob, '.album-card'), /Test <b>Party<\/b>/);
   await click(bob, '.album-card');
-  await until(bob, () => document.querySelector('.tabs'));
+  await until(bob, () => document.querySelectorAll('.photo img').length === 2);
+  assert.match(await text(bob, '.tabs .active'), /Album/, 'albums open on the Album tab');
+  assert.equal((await bob.$$('.photo-tag')).length, 1, "one is marked You're in this");
+  await click(bob, '[data-tab=mine]');
   assert.equal((await bob.$$('.photo')).length, 0, 'Bob has no uploads');
   await click(bob, '[data-tab=ofme]');
   await until(bob, () => document.querySelector('.photo img')?.naturalWidth > 0);
@@ -191,6 +194,7 @@ try {
   await bob.keyboard.press('Escape');
 
   log('Filters, activity panel, delete');
+  await click(ann, '[data-tab=mine]');
   const opts = await ann.$$eval('[data-filter=person] option', (o) => o.map((x) => x.innerText));
   assert.deepEqual(opts, ['People', 'Bob', 'Unsolved']);
   await ann.select('[data-filter=status]', 'no_match');
@@ -218,7 +222,7 @@ try {
   await click(bob, '[data-tab=ofme]');
   assert.equal((await bob.$$('.photo')).length, 0, 'deleted for Bob too');
 
-  log('Event photos: a photo with no people is suggested, shared on request, seen by Bob');
+  log('Album tab: Bob sees a photo he is not in, but it is not in his Photos of me');
   const sky = await ann.evaluate(() => {
     const c = document.createElement('canvas');
     c.width = 1200;
@@ -235,34 +239,19 @@ try {
   });
   writeFileSync(`${dir}/skyline.jpg`, Buffer.from(sky.split(',')[1], 'base64'));
   await (await ann.$('#upload')).uploadFile(`${dir}/skyline.jpg`);
-  await until(ann, () => document.querySelector('.share-banner'));
-  assert.match(await text(ann, '.photo-tag'), /Ready to share/);
+  await until(ann, () => document.querySelectorAll('.photo[data-photo] img').length === 1);
   await bob.reload();
   await click(bob, '.album-card'); // people land on the albums home
-  await until(bob, () => document.querySelector('.tabs'));
-  await click(bob, '[data-tab=event]');
-  assert.equal((await bob.$$('.photo')).length, 0, 'nothing is shared until Ann says so');
-  await click(ann, '[data-action=share-ready]');
-  await until(
-    ann,
-    () => document.querySelector('.photo-tag.shared') && !document.querySelector('.share-banner'),
-  );
-  await bob.reload();
-  await click(bob, '.album-card'); // people land on the albums home
-  await until(bob, () => document.querySelector('.tabs'));
-  await click(bob, '[data-tab=event]');
   await until(bob, () => document.querySelector('.photo img')?.naturalWidth > 0);
   assert.equal((await bob.$$('.photo')).length, 1);
-  assert.match(await text(bob, '.photo-tag'), /Ann/);
-  assert.ok(!(await bob.$('[data-photo-action=unpublish]')), 'only Ann can unshare it');
-  await bob.screenshot({ path: `${dir}/bob-event.png` });
-  await click(ann, '[data-photo-action=unpublish]');
-  await until(ann, () => !document.querySelector('.photo-tag.shared'));
-  await bob.reload();
-  await click(bob, '.album-card'); // people land on the albums home
-  await until(bob, () => document.querySelector('.tabs'));
-  await click(bob, '[data-tab=event]');
-  assert.equal((await bob.$$('.photo')).length, 0, 'unsharing hides it again');
+  assert.ok(!(await bob.$('[data-photo-action=delete]')), 'only Ann can delete it');
+  await click(bob, '.photo');
+  await until(bob, () => document.querySelector('.preview-image')?.naturalWidth > 0);
+  assert.match(await text(bob, '.lightbox-info'), /Uploaded by Ann/);
+  await bob.keyboard.press('Escape');
+  await bob.screenshot({ path: `${dir}/bob-album.png` });
+  await click(bob, '[data-tab=ofme]');
+  assert.equal((await bob.$$('.photo')).length, 0, 'not in his Photos of me');
 
   log('Log out and back in');
   await click(ann, '[data-action=logout]');

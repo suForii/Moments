@@ -100,7 +100,6 @@ try {
   );
   assert.equal(columns, 3);
   assert.ok(!(await shown('.photo-bottom')), 'no hover-only buttons on touch screens');
-  assert.ok(await page.$('.share-banner'), 'the no-people photo is suggested');
   assert.ok(await noSideScroll(), 'no sideways scrolling');
   await shot('album');
 
@@ -127,25 +126,25 @@ try {
     document.querySelector('.bottom-bar [data-tab=ofme]').classList.contains('active'),
   );
   assert.match(await page.$eval('.empty', (e) => e.innerText), /photos of you|face matching/i);
-  await click('.bottom-bar [data-tab=event]');
-  await until(() => /No event photos/.test(document.querySelector('.empty')?.innerText || ''));
+  await click('.bottom-bar [data-tab=all]');
+  await until(() => document.querySelectorAll('.photo[data-photo]').length === 2);
 
   log('Download all on a phone saves through the share sheet');
-  await click('.bottom-bar [data-tab=mine]');
-  await click('[data-action=share-ready]');
-  await until(() => !document.querySelector('.share-banner'));
   await page.evaluate(() => {
     navigator.canShare = (data) => data.files?.every((f) => f instanceof File);
     navigator.share = async (data) =>
       (window.shared = data.files.map((f) => [f.name, f.type, f.size > 1000]));
   });
-  await click('.bottom-bar [data-tab=event]');
+  await click('.bottom-bar [data-tab=all]');
   await click('[data-action=download-all]');
   await page.waitForSelector('#bulk-save', { timeout: 60000 });
   await shot('save-all');
   await click('#bulk-save');
   await until(() => window.shared);
-  assert.deepEqual(await page.evaluate(() => window.shared), [['sky.jpg', 'image/jpeg', true]]);
+  const saved = await page.evaluate(() => window.shared);
+  assert.equal(saved.length, 2, 'every photo in the album');
+  assert.ok(saved.some(([name]) => name === 'sky.jpg'));
+  assert.ok(saved.every(([, type, big]) => type === 'image/jpeg' && big));
   await click('.bottom-bar [data-action=albums]');
   await until(() => document.querySelector('.album-card'));
   assert.match(await page.$eval('.album-grid', (e) => e.innerText), /Beach day/);

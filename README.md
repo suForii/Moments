@@ -82,7 +82,7 @@ Users can also join an event album by searching invite code or scanning via QR c
 
 ### Album Photo Views
 
-Each album has three photo views: **My uploads**, **Photos of me** and **Event photos**. There is also two main sub-functions: **Invite people** and **Add photos**.
+Each album has three photo views: **Album** (every photo, the default), **Photos of me** and **My uploads**. There is also two main sub-functions: **Invite people** and **Add photos**.
 
 #### My uploads
 
@@ -111,14 +111,13 @@ Photos can be filtered by **People**, **Time**, **Location**, and **Status**.
 
 Within the selected shared album, show a photo only when `containsMe` and `deliveredToMe` are true and `deliveryState` is completed. A match to another person or a saved bookmark must not make a photo eligible. v1 supplies explicitly labeled sample matching/delivery states; user uploads do not automatically qualify.
 
-#### Event photos
+#### Album
 
-Photos with no people in them, such as the venue, the food or a skyline, that the uploader chose to share with everyone in the album.
+Every photo uploaded to the album, visible to everyone in it (`0007_open_albums.sql`). Albums open on this tab.
 
-- After a photo is checked and no face is found, its uploader sees it tagged **No people · Ready to share**, plus a banner offering **Share all** or **Review** (which filters My uploads by the **Ready to share** status).
-- Nothing is shared automatically. The uploader can share one photo, all suggested photos, or stop sharing at any time.
-- The server only allows sharing a photo that was checked and had no faces (`share_photos` in `0004_event_photos.sql`). If a later check finds a face, the photo stops being shared.
-- Album members see the uploader's name on each event photo. People outside the album cannot see the photo or open its file.
+- People outside the album cannot see the photos or open their files; leaving or being removed ends access.
+- Face matching does not decide who sees a photo. It fills each member's **Photos of me**, and photos you are in are tagged **You're in this**.
+- Only the uploader sees who was found in their photos, and only the uploader can delete a photo.
 
 #### Possible matches
 
@@ -186,7 +185,7 @@ Acceptance: the icon toggles the card without navigation; both views list the se
 
 ### Download all
 
-**Photos of me** and **Event photos** have a **Download all** button for everything in the current view (filters apply).
+**Album** and **Photos of me** have a **Download all** button for everything in the current view (filters apply).
 
 - On a phone it gathers the photos, then a **Save to phone** button opens the share sheet, where **Save Images** puts them in the photo library. A .zip is offered as a fallback.
 - On a computer it downloads one .zip (`dist/zip.js`, stored without recompressing, since the photos are already JPEGs).
@@ -222,8 +221,8 @@ The backend is the SQL files in `supabase/migrations/`, run in order. Clients ca
 
 Moments is meant to be used mostly on phones; the desktop layout stays for laptops.
 
-- At 700px wide or less: a bottom bar (Albums, My uploads, **+**, Photos of me, Event photos) replaces the side rail and tabs, photos sit in a 3-wide grid, and dialogs open as bottom sheets.
-- On touch screens, tapping a photo opens a full-screen viewer with Download, Share, Share with album and Delete, because there is no hover.
+- At 700px wide or less: a bottom bar (Albums, Album, **+**, Photos of me, My uploads) replaces the side rail and tabs, photos sit in a 3-wide grid, and dialogs open as bottom sheets.
+- On touch screens, tapping a photo opens a full-screen viewer with Download, Share and Delete, because there is no hover.
 - On a phone, selfie setup opens the camera on the same phone instead of showing a QR code.
 - While photos are being checked for people, a progress bar asks people to keep Moments open, and the screen is kept awake where the browser allows it.
 - `manifest.webmanifest` and `icons/` let people use **Add to Home Screen** so it opens like an app.
